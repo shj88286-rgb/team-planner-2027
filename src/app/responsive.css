@@ -1,0 +1,63 @@
+@media(min-width:1760px){.mast .land{right:max(0px,calc((100% - 1850px)/2));mask-image:linear-gradient(90deg,#000 87%,transparent)}}
+@media(max-width:1210px){
+ .wrap{width:94%}.row{column-gap:4px;padding-inline:6px}.cell{padding-right:8px}.cell.body{padding-right:15px}
+ .tools{gap:11px}.actions{gap:15px}.tools .filters{gap:8px}.tools .search{width:223px}.month{gap:0;margin-right:0}
+ .calendar{grid-template-columns:minmax(0,1fr) 220px}.agendaItem{font-size:.9375rem}aside{padding:17px 14px}.dateCell{padding:7px 3px 4px}
+}
+@media(max-width:1050px){
+ .tools .config span{display:none}.tools .search{width:206px}.mast .wrap{height:156px}.mast .land{width:64%}
+ nav{gap:26px}nav button{font-size:.94rem}.tools{padding:17px 0}.top .wrap{min-height:65px}
+ .legend{gap:16px}.dateCell{min-height:95px}.eventNames span{font-size:.875rem;line-height:1.4}.dateCell .eventNames span:nth-child(2){display:none}
+ .calendar .monthGrid .dateCell .eventNames span:nth-child(2){display:block}
+}
+@media(max-width:940px){
+ .wrap{width:94%}.headings,.grip,.rowEdit,.foot span:nth-child(2){display:none}.top .brand{font-size:1rem}
+ .planTable{border:0;border-radius:0}.row.dataRow{display:flex;position:relative;flex-direction:column;align-items:stretch;gap:8px;padding:17px 4px;border-bottom:1px solid var(--line)}
+ .row.dataRow:first-of-type{border-top:1px solid var(--line)}
+ .rowMove{display:flex;position:absolute;right:0;bottom:12px}.rowMove button{height:39px;width:39px}
+ .cell,.cell.number{display:flex;align-items:baseline;gap:12px;padding:0;justify-content:flex-start}.cell>label{display:block;flex:0 0 60px;color:var(--mute);font-size:.875rem}
+ .cell.body{padding-right:0}.when{flex-direction:row;align-items:baseline;gap:10px;justify-content:flex-start;flex-wrap:wrap;width:auto}
+ .cell.who{align-items:center}.cell .person .avatar{width:26px;height:26px}.cell.number b{font-size:1.08rem}.cell.number{gap:6px}.cell.number label{margin-right:6px}
+ .jobTitle{font-size:1.06rem}
+ .tools{display:grid;grid-template-columns:auto 1fr auto}.tools .search{width:100%;grid-column:1/-1;grid-row:2}.tools .filters{grid-column:1/3;grid-row:1}.tools .actions{grid-column:3;grid-row:1}
+ .tools:has(.month){grid-template-columns:1fr auto}.tools .month{grid-row:1;grid-column:1;justify-self:start}.tools:has(.month) .actions{grid-column:2}.tools:has(.month) .filters{grid-row:2;grid-column:2}.tools:has(.month) .search{grid-row:2;grid-column:1}
+ .calendar{display:block}.monthGrid{border:0}.calendar aside{border-top:1px solid var(--line);padding:16px 20px}.legend{padding:12px}
+ .mast .land{width:61%}nav{gap:20px}.account{gap:15px}.brand{gap:8px}.brand span{font-size:.938rem}
+}
+@media(max-width:720px){
+ html{scrollbar-gutter:auto}
+ dialog{width:min(610px,100%)}
+ .mast .wrap{height:150px}.mast .land{bottom:46px;width:57%;opacity:.88}.mast h1{font-size:1.6rem}.mast h1 span{font-size:1.4em}
+ .top .brand b{font-size:1rem}.brand span,.brand i,.teamLink span{display:none}.brand img{width:31px;height:31px}.top .wrap{min-height:60px}.teamLink{height:42px;width:35px}
+ .account{gap:8px}.account .person{font-size:.9rem;gap:6px}.account .avatar{height:29px;width:29px;font-size:.813rem}
+ nav{justify-content:space-between;gap:14px;width:min(360px,100%)}nav button{min-height:46px}
+ .tools .filters{gap:7px}.tools .actions{gap:10px}.tools .config{padding:0 3px}.tools select{font-size:.875rem!important;padding:8px 24px 8px 9px}.tools .select svg{right:6px}
+ .tools .add{font-size:.9rem;padding:0 12px}.tools .search input{font-size:1rem}.month .icon{width:31px}
+ .tools:not(:has(.month)){grid-template-columns:1fr auto}.tools:not(:has(.month)) .search{grid-row:1;grid-column:1}.tools:not(:has(.month)) .actions{grid-column:2}.tools:not(:has(.month)) .filters{grid-row:2;grid-column:1/-1}
+ .tools:has(.month) .filters{grid-row:3;grid-column:1/-1}
+ .tools:has(.month) .search{grid-column:1/-1;grid-row:2}.filters .select{flex:1}
+ .search{padding:8px;gap:7px}.popover{right:-80px}
+ .dateCell{min-height:62px;align-items:center;justify-content:flex-start;padding:6px 0;gap:3px}.eventNames{display:none}.dateCell .compact{display:block;color:var(--blue);font-size:.875rem;font-weight:600;line-height:21px;min-width:21px;background:var(--pale);border-radius:20px;text-align:center}.dateCell .compact:empty{display:none}
+ .dateCell>span:first-child{gap:3px}.dateCell small{font-size:.75rem}.weekdays{font-size:.875rem}
+ .agendaItem{padding-block:10px}.calendar aside{padding:16px 13px}
+ .sheet header,.sheet footer{padding:15px 18px;gap:8px}.sheetBody{padding:19px 18px;gap:17px}.sheet .freq{grid-template-columns:repeat(3,minmax(0,1fr))}.sheet .freq button,.sheet .choice{min-height:41px}.sheet .choices.five{grid-template-columns:repeat(6,minmax(0,1fr))}.choices.five .choice{grid-column:span 2}.choices.five .choice:nth-child(n+4){grid-column:span 3}
+ .sheet .periods{grid-template-columns:1fr}.sheet .fields{grid-template-columns:minmax(0,1fr) 118px;gap:9px}.sheet .fields.materials{grid-template-columns:minmax(0,1fr) 88px}.sheet .select select{padding-left:10px;padding-right:29px}
+ .sheet footer strong{font-size:.938rem}.sheet footer button{font-size:.938rem;padding-inline:13px}
+}
+@media(max-width:510px){
+ .legend{display:none}
+ .wrap{width:92%}.mast .land{width:75%;right:-13%;mask-image:linear-gradient(90deg,transparent 8%,#000 56%);bottom:47px}
+ .mast .wrap{height:144px}.mast h1{font-size:1.4rem;letter-spacing:.025em}.mast h1 span{font-size:1.5em}.tools{gap:9px;padding:14px 0 0}.month .select select{font-size:1.02rem!important}
+ .tools .add{gap:4px;padding:0 10px}.config svg{width:19px}.row.dataRow{padding:18px 0;gap:8px}
+ .cell{gap:6px}.cell.number label{margin-right:0}.cell.body{line-height:1.6}.filters .select select{min-height:40px}
+ .calendar{margin-top:15px}.search input::placeholder{font-size:.875rem}.filterInfo{padding:12px 0 0}.brand{gap:5px}.top .brand b{letter-spacing:0}.account .person{font-size:.875rem}.sheet footer strong{width:100%}
+}
+@media(max-width:375px){
+ .account .avatar,nav svg{display:none}.account{gap:3px}.sheet .fields{grid-template-columns:1fr}.sheet .choices.more{grid-template-columns:1fr 1fr}.sheet .fields.materials{grid-template-columns:1fr 78px}.legend{gap:10px}.legend span{gap:5px}
+}
+@media(pointer:coarse){.choice,.freq button,.tools button,.rowMove .icon{min-height:44px}}
+
+.top .teamLink{gap:7px;width:auto;font-weight:550;color:#194f7f}
+.top .teamLink span{display:inline}
+@media(max-width:550px){.top .teamLink{font-size:.84rem;gap:4px}.gate{padding:28px 16px;background-size:130% auto}.gate p{font-size:.94rem}}
+@media(max-width:345px){.top .teamLink span{display:none}.top .teamLink{width:36px}}
