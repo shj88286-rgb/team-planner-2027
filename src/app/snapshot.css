@@ -1,37 +1,50 @@
-.snapshotBanner {
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  margin-top:18px;padding:6px 10px 6px 16px;border-radius:var(--radius);
-  color:var(--mute);background:#f1f6fb;font-size:.9rem
-}
-.snapshotBanner [role=status]{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
-.snapshotBanner strong{color:var(--ink)}
-.snapshotBanner time{white-space:nowrap}
-.snapshotBanner button{flex:none;min-height:36px;gap:6px;padding:0 9px;border-radius:5px;color:var(--blue);font-weight:550}
-.snapshotBanner button:hover:not(:disabled){background:#e3eef8}
-.snapshotBanner button:disabled{opacity:.78}
+.account .syncStatus{min-height:38px;padding-inline:5px;gap:7px;white-space:nowrap;color:var(--mute);font-size:.865rem;font-weight:500}
+.syncStatus i{display:block;width:7px;height:7px;border-radius:50%;background:#8294a4}
+.syncStatus[data-state="已同步"] i{background:#218869}
+.syncStatus[data-state="待同步"] i{background:#be7615}
+.syncStatus[aria-busy=true]{opacity:.86}
+.syncStatus[aria-busy=true] i{background:#397fc2}
 @media(prefers-reduced-motion:no-preference){
-  .snapshotBanner [aria-busy=true] svg{animation:snapshotSpin 1s linear infinite}
-  @keyframes snapshotSpin{to{transform:rotate(360deg)}}
+  .syncStatus[aria-busy=true] svg{animation:syncSpin 1.1s linear infinite}
+  @keyframes syncSpin{to{transform:rotate(360deg)}}
 }
-.snapshotDetail{grid-template-columns:minmax(0,1fr);line-height:1.7}
-.snapshotDetail .between{gap:10px;flex-wrap:wrap}
-.snapshotDetail .person{font-weight:550}
-.snapshotDetail .person+span,.snapshotDetail h4,.snapshotDetail dt{font-size:.9rem;color:var(--mute)}
-.snapshotDetail h3{font-size:1.43rem;letter-spacing:.015em;line-height:1.45;margin-top:-5px}
-.snapshotDetail h4{display:flex;align-items:center;gap:7px;margin:0;font-weight:550}
-.snapshotDetail p{color:var(--text);margin-top:4px}
-.snapshotTime{border-top:1px solid var(--line);padding-top:18px}
-.snapshotTime h4{color:var(--ink);font-size:1rem}
-.snapshotTime strong{color:var(--blue);font-size:1rem}
-.snapshotTime dl{margin:14px 0 0}
-.snapshotTime dl>div{display:grid;grid-template-columns:5.5em minmax(0,1fr);align-items:baseline;padding:9px 0;border-top:1px solid var(--line)}
-.snapshotTime dd{margin:0;font-size:.955rem}
-.snapshotTime small{margin-left:10px;color:var(--mute);font-size:.835rem}
-.snapshotTime details p{font-size:.9rem}
+.syncNotice{margin-top:18px;padding:6px 16px;border-radius:var(--radius);background:#f0f6fb;color:var(--mute);font-size:.9rem;overflow-wrap:anywhere}
+.syncNoticeHead,.syncNoticeHead [role=status],.syncActions{display:flex;align-items:center;gap:5px 13px}
+.syncNoticeHead{justify-content:space-between}
+.syncNoticeHead [role=status],.syncActions{flex-wrap:wrap}
+.syncNotice strong{color:var(--ink)}
+.syncNotice button{flex:none;min-height:36px;color:var(--blue);font-weight:550}
+.syncNotice button:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}
+.syncList{border-top:1px solid #d6e4ee}
+.syncList summary{line-height:2.3;font-weight:550}
+.syncItem{background:white;border-radius:5px;margin:3px 0 10px;padding:12px 15px 6px}
+.syncReason{color:#854b09;font-weight:550;margin-bottom:10px}
+.syncVersions{display:grid;gap:12px}
+.syncVersions.compare{grid-template-columns:repeat(2,minmax(0,1fr))}
+.workVersion{display:grid;align-content:start;min-width:0;gap:3px;font-size:.865rem}
+.workVersion+.workVersion{border-left:1px solid var(--line);padding-left:15px}
+.workVersion span{color:var(--blue);font-weight:550;font-size:.825rem}
+.workVersion strong{font-size:1rem}
+.workVersion p{white-space:pre-line;color:var(--text)}
+.syncActions{justify-content:flex-end;gap:6px 20px;margin-top:6px;border-top:1px solid var(--line)}
+.syncActions button{font-size:.875rem}
+.syncActions .syncReplace{color:#983829}
+.editorSet{display:grid;min-width:0;gap:inherit;padding:0;margin:0;border:0}
+.offlineEdit,.offlineEdit p,.sheet footer strong small{color:var(--mute);font-size:.875rem;line-height:1.6;font-weight:400}
+.offlineEdit{padding:9px 12px;background:#f0f6fb;border-radius:var(--radius)}
+.sheet footer strong small{display:block;margin-top:3px}
 @media(max-width:720px){
-  .snapshotBanner{gap:4px;padding:8px 4px 8px 10px;margin-top:13px;font-size:.84rem}
-  .snapshotBanner [role=status]{column-gap:8px}
-  .snapshotBanner button{min-height:44px;padding-inline:7px}
-  .snapshotDetail h3{font-size:1.28rem}
-  .snapshotTime dl>div{grid-template-columns:4.9em minmax(0,1fr)}
+  .account .syncStatus{font-size:.83rem;gap:5px;min-height:42px}
+  .top .account .teamLink span{display:none}
+  .top .account .teamLink{width:35px}
+  .syncNotice{padding:8px 11px;margin-top:14px;font-size:.85rem}
+  .syncNoticeHead [role=status]{display:grid;gap:1px}
+  .syncNotice button{min-height:42px}
+  .syncList{margin-top:7px}
+  .syncList summary{line-height:2.7}
+  .syncVersions.compare{grid-template-columns:minmax(0,1fr)}
+  .workVersion+.workVersion{border-left:none;padding:9px 0 0;border-top:1px solid var(--line)}
+  .syncItem{padding:10px 11px 3px}
+  .syncActions{gap:0 12px}
 }
+@media(max-width:375px){.account .syncStatus svg{display:none}}

@@ -29,5 +29,5 @@ function compile(sourceRoot, entry, esbuild, allowed) {
 }
 const root=path.join(__dirname,'src');
 const entry=fs.readFileSync(path.join(root,'main.tsx'),'utf8');
-const files=compile(root,entry,require('esbuild'),["app/Board.tsx","app/SnapshotView.tsx","app/snapshot.css","lib/edition.ts","lib/publication.json","app/Editor.tsx","lib/plan.ts","app/globals.css","app/panels.css","app/responsive.css"]);
+const files=compile(root,entry,require('esbuild'),["app/Board.tsx","app/SnapshotView.tsx","app/snapshot.css","lib/edition.ts","lib/pending.ts","lib/sync.ts","lib/live.ts","lib/channel.json","lib/publication.json","app/Editor.tsx","lib/plan.ts","app/globals.css","app/panels.css","app/responsive.css"]);
 for(const [name,content] of Object.entries(files)) fs.writeFileSync(path.join(__dirname,name),content);

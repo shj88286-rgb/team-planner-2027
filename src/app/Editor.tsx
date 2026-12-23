@@ -19,8 +19,8 @@ export function Select({value,onChange,choices,label,disabled=false}:{value:stri
 const starters:Record<Frequency,string>={daily:'daily',weekly:'1',monthly:'float',quarter:'qend',half:'hend',once:'once'};
 
 const combos=['first','mid','last','other'];
-export function Editor({job,all,month,day,write,close,busy,error}:{job:Job;all:Job[];month:number;day:number;write:(job:Job,del?:boolean)=>void;close:()=>void;busy:boolean;error:string}){
- const [j,set]=useState(job),[confirm,setConfirm]=useState(false),[specific,openSpecific]=useState(job.rules[0]==='float'&&!!job.id),[msg,tell]=useState('');
+export function Editor({job,all,month,day,write,close,busy,error,offline=false,deleting=false}:{offline?:boolean;deleting?:boolean;job:Job;all:Job[];month:number;day:number;write:(job:Job,del?:boolean)=>void;close:()=>void;busy:boolean;error:string}){
+ const [j,set]=useState(job),[confirm,setConfirm]=useState(deleting),[specific,openSpecific]=useState(job.rules[0]==='float'&&!!job.id),[msg,tell]=useState('');
  const saved=useRef<Partial<Record<Frequency,Job>>>({});
  const update=(val:Partial<Job>)=>{set(o=>({...o,...val}));tell('')};
  const f=j.freq,k=j.rules[0],quarter=span(j)>1;
@@ -53,11 +53,12 @@ export function Editor({job,all,month,day,write,close,busy,error}:{job:Job;all:J
 
  return <Panel heading={!j.id?'添加事项':'编辑事项'} close={close}>
  <form onSubmit={e=>{
-  e.preventDefault();if(!j.title.trim()){tell('请填写工作事项');return}
+  e.preventDefault();if(confirm||busy)return;if(!j.title.trim()){tell('请填写工作事项');return}
   if(f==='once'&&!valid(j.date)){tell('请选择 2027 年的日期');return}
-  write({...j,date:f==='once'?j.date:'',title:j.title.trim()});
+  write({...j,body:j.body.trim(),file:j.file.trim(),date:f==='once'?j.date:'',title:j.title.trim()});
  }}>
- <div className="sheetBody">
+ <div className="sheetBody"><fieldset className="editorSet" disabled={busy||confirm}>
+ {offline&&<p className="offlineEdit">当前未连接。改动会先保存在本机，连接恢复后自动同步。</p>}
  <div className="fields"><label className="field">工作事项<input placeholder="填写事项名称" value={j.title} required maxLength={70} onChange={e=>update({title:e.target.value})}/></label>
  <label className="field">负责人<Select label="负责人" choices={{0:people[0],1:people[1],2:people[2]}} value={String(j.who)} onChange={n=>update({who:+n})}/></label></div>
  <label className="field">工作内容<textarea rows={3} maxLength={500} placeholder="简要说明要做的工作" value={j.body} onChange={e=>update({body:e.target.value})}/></label>
@@ -77,9 +78,9 @@ export function Editor({job,all,month,day,write,close,busy,error}:{job:Job;all:J
  {f==='monthly'&&!from&&<label className="check"><input type="checkbox" checked={j.tentative} onChange={e=>update({tentative:e.target.checked})}/>日期为预排</label>}
  </section>
  <div className="fields materials"><label className="field">交付材料<input placeholder="选填" value={j.file} maxLength={120} onChange={e=>update({file:e.target.value})}/></label><label className="field">单位<Select label="单位" choices={{次:'次',期:'期'}} value={j.unit} onChange={x=>update({unit:x as Job['unit']})}/></label></div>
- </div><footer>{(msg||error)&&<div role="alert">{msg||error}</div>}
- {confirm?<><strong>从所有人的计划中删除？</strong><button type="button" className="light" onClick={()=>setConfirm(false)}>返回</button><button type="button" className="danger" disabled={busy} onClick={()=>write(job,true)}>确认删除</button></>:<>
- {j.id&&<button type="button" className="textBtn delete" disabled={busy} onClick={()=>setConfirm(true)}><Trash2 size={17}/>删除</button>}<button type="button" className="light" onClick={close}>取消</button><button type="submit" className="primary" disabled={busy}>{busy?'保存中…':'保存事项'}</button></>}
+ </fieldset></div><footer>{(msg||error)&&<div role="alert">{msg||error}</div>}
+ {confirm?<><strong>{job.rev===0?'移除本机新增的':'从大家的计划中删除'}「{job.title}」？{job.id==='seed0'&&all.some(v=>v.id==='seed1'&&v.rules.includes('receipt'))&&<small>关联的核对事项将保留原有时间安排，之后可单独调整。</small>}</strong><button type="button" className="light" disabled={busy} onClick={()=>setConfirm(false)}>返回</button><button type="button" className="danger" disabled={busy} onClick={()=>write(job,true)}>{busy?'删除中…':'确认删除'}</button></>:<>
+ {j.id&&<button type="button" className="textBtn delete" disabled={busy} onClick={()=>setConfirm(true)}><Trash2 size={17}/>删除</button>}<button type="button" className="light" onClick={close}>取消</button><button type="submit" className="primary" disabled={busy}>{busy?'保存中…':offline?'保存到本机':'保存并同步'}</button></>}
  </footer></form>
  </Panel>
 }

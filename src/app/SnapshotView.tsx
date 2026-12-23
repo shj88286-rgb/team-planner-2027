@@ -1,60 +1,93 @@
 'use client';
-import {CalendarDays, RefreshCw} from 'lucide-react';
-import {Avatar, Panel} from './Editor';
-import {datesFor, origin, people, periodLabel, range, span, timing, total, type Job} from '@/lib/plan';
+import { RefreshCw } from 'lucide-react';
+import { people, short, timing, type Job } from '@/lib/plan';
+import { displayJobs, prepare, type Change } from '@/lib/pending';
 import './snapshot.css';
 
-export function SnapshotBanner({time,retry,retrying}:{time:number;retry:()=>void;retrying:boolean}) {
-  const date=new Date(time);
-  const stamp=Number.isFinite(date.getTime()) && time>0
-    ? new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'numeric',day:'numeric',
-        hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date)
-    : '';
-  return <div className="snapshotBanner">
-    <div role="status">
-      <strong>只读副本</strong>
-      {stamp && <time dateTime={date.toISOString()} title="北京时间">{stamp}</time>}
-      <span>恢复连接后可编辑</span>
-    </div>
-    <button type="button" onClick={retry} disabled={retrying} aria-busy={retrying}>
-      <RefreshCw size={15} aria-hidden="true"/>{retrying?'连接中…':'重新连接'}
-    </button>
-  </div>;
+type StatusProps = {
+  online: boolean;
+  syncing: boolean;
+  count: number;
+  retry: () => void;
+};
+
+export function SyncStatus({online, syncing, count, retry}: StatusProps) {
+  const state = syncing ? '正在连接' : count ? '待同步' : online ? '已同步' : '本机';
+  const action = online ? '刷新工作计划' : '重新连接';
+  return <button className="syncStatus" type="button" title={action}
+    aria-label={state + '，' + action} aria-busy={syncing} disabled={syncing}
+    data-state={state} onClick={retry}>
+    <i aria-hidden="true"/>{state}<RefreshCw size={14} aria-hidden="true"/>
+  </button>;
 }
 
-export function SnapshotView({job,all,close}:{job:Job;all:Job[];close:()=>void}) {
-  const source=origin(job,all);
-  const width=span(source);
-  const periods=range(12/width).map(n=>{
-    const dates=range(width).flatMap(i=>{
-      const m=(n-1)*width+i;
-      return datesFor(job,m,all).map(d=>width===1?String(d):m+'月'+d+'日');
-    });
-    const value=dates.length?dates.join('、')+(width===1?'日':''):'日期待定';
-    const tentative=dates.length>0 && (job.rules.includes('receipt') ||
-      (source.tentative && !source.overrides[n]));
-    return {label:periodLabel(source,n),dates,value,tentative};
-  });
-  return <Panel heading="事项详情" close={close}>
-    <article className="sheetBody snapshotDetail">
-      <div className="between"><span className="person"><Avatar person={job.who}/>{people[job.who]}</span>
-        <span>只读</span></div>
-      <h3>{job.title}</h3>
-      <section><h4>工作内容</h4><p>{job.body||'—'}</p></section>
-      {job.file && <section><h4>交付材料</h4><p>{job.file}</p></section>}
-      <section className="snapshotTime">
-        <div className="between"><h4><CalendarDays size={17} aria-hidden="true"/>工作时间</h4>
-          <strong>全年 {total(job,all)} {job.unit}</strong></div>
-        <p>{timing(job,all).filter(Boolean).join(' · ')}</p>
-        {source.freq!=='once' && <dl>{periods.map(({label,dates,value,tentative})=>
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{dates.length>6
-              ? <details><summary>{dates.length} {job.unit} · 查看日期</summary><p>{value}</p></details>
-              : value}{tentative&&<small>预排</small>}</dd>
+type NoticesProps = Omit<StatusProps, 'count'> & {
+  items: Change[];
+  reasons: Record<string,string>;
+  server: Job[];
+  blocked?:string[];
+  discard: (key:string) => void;
+  replace: (key:string, rev:number) => void;
+  busy: boolean;
+};
+
+export function WorkVersion({label,job,all}:{label:string;job:Job;all:Job[]}) {
+  const dates = Object.entries(job.overrides).map(([n,date]) =>
+    date ? short(date) : '第' + n + (job.freq==='quarter'?'季度':job.freq==='half'?'个半年':'月') + '待定');
+  return <section className="workVersion">
+    <span>{label}</span>
+    <strong>{job.title}</strong>
+    <div>{people[job.who]} · {timing(job,all).filter(Boolean).join(' · ')}{job.tentative?' · 预排':''}</div>
+    {dates.length>0 && <div>{dates.join('、')}</div>}
+    {job.body && <p>{job.body}</p>}
+    {job.file && <div>交付材料　{job.file}</div>}
+  </section>;
+}
+
+export function SyncNotices({online,syncing,items,reasons,server,blocked=[],discard,replace,busy,retry}: NoticesProps) {
+  if ((online || syncing) && !items.length) return null;
+  const local = displayJobs(server,items);
+  const needsReview = items.some(item=>!!reasons[item.key]);
+  const locked = busy || syncing;
+  return <aside className="syncNotice" aria-label="同步情况">
+    <div className="syncNoticeHead">
+      <div role="status">
+        <strong>{online ? (needsReview?'有修改需要核对':'正在同步') : '暂未连接'}</strong>
+        <span>{!online ? '可继续填写。修改先保存在本机，恢复连接后自动同步。'
+          : needsReview ? '请展开查看，选择要保留的内容。'
+          : '修改已保存在本机，同步后其他人可见。'}</span>
+      </div>
+      <button type="button" onClick={retry} disabled={locked}>{syncing?'连接中…':online?'重新同步':'重新连接'}</button>
+    </div>
+    {items.length>0 && <details className="syncList" key={String(needsReview)} open={needsReview}>
+      <summary>{items.length} 项修改待同步</summary>
+      {items.map(item=>{
+        const {job,key,op} = item;
+        const remote = server.find(j=>j.id===job.id);
+        const reason = reasons[key];
+        const remove = op==='delete', adding = job.id.startsWith('local-');
+        const compare = !!reason && !!remote;
+        const stale = online && !blocked.includes(job.id) && compare && remote && remote.rev!==job.rev &&
+          prepare({...item,job:{...job,rev:remote.rev}}, server).kind==='ready';
+        const undo = remove ? '撤销删除' : adding ? '放弃新增' : '放弃本机修改';
+        return <article className="syncItem" key={key}>
+          {reason && <p className="syncReason">{reason}</p>}
+          <div className={'syncVersions'+(compare?' compare':'')}>
+            <WorkVersion label={remove?'本机待删除':adding?'本机新增':'本机修改'} job={job} all={local}/>
+            {compare && remote && <WorkVersion label={online?'团队当前版本':'上次获取的团队版本'} job={remote} all={server}/>}
           </div>
-        )}</dl>}
-      </section>
-    </article>
-  </Panel>;
+          <div className="syncActions">
+            <button type="button" disabled={locked} onClick={()=>{
+              if (window.confirm('确定' + undo + '“' + job.title + '”吗？团队计划不会因此改变。')) discard(key);
+            }}>{undo}</button>
+            {stale && remote && <button type="button" className="syncReplace" disabled={locked} onClick={()=>{
+              const question = remove ? '确定删除团队已更新的“' + remote.title + '”吗？'
+                : '确定用本机内容覆盖团队已更新的“' + remote.title + '”吗？';
+              if (window.confirm(question + '这会影响所有人的计划。')) replace(key,remote.rev);
+            }}>{remove?'仍要删除团队事项':'用本机版本覆盖'}</button>}
+          </div>
+        </article>;
+      })}
+    </details>}
+  </aside>;
 }

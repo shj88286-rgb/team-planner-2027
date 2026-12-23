@@ -67,3 +67,27 @@
 .restoreLink span{width:100%;font-size:.9rem;color:#8d461c}
 .gate .restoreLink .primary{margin:0 auto;height:43px}
 @media(max-width:450px){.gate .restoreLink{flex-direction:column}.restoreLink input{flex:0 0 44px;width:100%}.gate .restoreLink .primary{width:100%}.gate>div{max-width:95vw}}
+
+.rowControls{display:flex;align-items:center;justify-content:center;gap:4px}
+.rowControls .icon{color:#41617d}
+.rowControls svg{width:17px;height:17px}
+.rowControls .removeJob{color:#758798}
+.rowControls .removeJob:hover{color:#a32d32;background:#fdf0ef}
+.operationHead{text-align:center}
+.pendingMark{font-size:.8rem;color:#865116;font-weight:500;padding:1px 5px;white-space:nowrap;background:#fff3d5;border-radius:4px}
+.sheet footer strong{overflow-wrap:anywhere}
+@media(max-width:940px){
+ .rowControls{position:absolute;right:0;top:10px;gap:0}
+ .rowControls .icon{width:38px;height:38px}
+ .row.dataRow .cell.title{padding-right:78px;min-height:28px}
+ .row.dataRow .who{padding-right:52px}
+ .rowMove{bottom:6px}
+}
+@media(max-width:515px){
+ .top .teamLink span{display:none}
+ .top .teamLink{width:36px}
+ .brand{min-width:0}
+ .top .brand b{white-space:nowrap}
+ .row.dataRow .title .jobTitle{display:inline;overflow-wrap:anywhere}
+}
+@media(max-width:355px){.top .brand b{font-size:.9rem}.top .brand img{width:25px}.top .wrap{width:96%}}
