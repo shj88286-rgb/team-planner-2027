@@ -50,7 +50,7 @@ export function displayJobs(server: Job[], queue: Change[]): Job[] {
 // Match exactly the fields persisted by the server, including its whitespace handling.
 function content(j: Job): string {
   return JSON.stringify([j.who, j.title.trim(), j.body.trim(), j.file.trim(), j.unit,
-    j.freq, j.rules, j.day, j.date, j.overrides, j.tentative]);
+    j.freq,j.rules,j.day,j.date,j.overrides,j.tentative,j.year??2027,j.kind,j.owners,j.end,j.parts,j.startTime,j.endTime,j.url,j.place,j.moves,j.exceptions]);
 }
 
 export function prepare(change: Change, server: Job[]): Decision {
@@ -71,3 +71,4 @@ export function prepare(change: Change, server: Job[]): Decision {
   }
   return { kind: 'ready', job: copy(job) };
 }
+

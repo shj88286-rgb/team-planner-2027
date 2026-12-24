@@ -13,7 +13,7 @@ export const b64=(bytes:Uint8Array)=>{
  return btoa(out);
 };
 export function validPlan(value:Snapshot){
- return !!value&&Array.isArray(value.people)&&value.people.length===3&&value.people.every(p=>typeof p==='string')&&
+ return !!value&&Array.isArray(value.people)&&[3,4].includes(value.people.length)&&value.people.every(p=>typeof p==='string')&&
  typeof value.unitName==='string'&&typeof value.department==='string'&&Array.isArray(value.jobs)&&value.jobs.every(j=>validate(j));
 }
 export function parseInvite(raw:string):string{
@@ -36,7 +36,8 @@ export async function bestCopy(link:string){
  let stored=null;
  try{stored=JSON.parse(localStorage.getItem(cacheKey)||'null')}catch{}
  const [published,saved]=await Promise.all([openBox(link,boxed),openBox(link,stored)]);
- return saved&&(!published||saved.time>published.time)?saved:published;
+ if(saved&&(!published||saved.time>published.time))return published?{...saved,data:{...saved.data,people:published.data.people}}:saved;
+ return published;
 }
 let serial=0;
 export function clearSaved(){
@@ -55,3 +56,4 @@ export async function remember(link:string,copy:Edition){
 export const original=(link:string)=>openBox(link,boxed);
 export class AccessError extends Error{}
 export class RejectedChange extends Error{}
+

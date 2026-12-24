@@ -1,11 +1,11 @@
 import {derive,from64,b64,AccessError,RejectedChange,remember} from './edition';
 import {displayJobs,queueChange,validChanges,type Change} from './pending';
-import {loadLive,decide,writeLive,detach,choose,type Remote,type Choice,type Head} from './live';
+import {addNew,loadLive,decide,writeLive,detach,choose,type Remote,type Choice,type Head} from './live';
 import {validate,type Job,type Snapshot} from './plan';
 const scope='team-planner-2027/pending/v2';
 const enc=(txt:string)=>new TextEncoder().encode(txt);
 export type PendingState={items:Change[];reasons:Record<string,string>};
-export type Operation={job:Job;del:boolean;prior:string}|{choice:Choice}|{remove:string}|{replace:string;rev:number};
+export type Operation={batch:Job[]}|{job:Job;del:boolean;prior:string}|{choice:Choice}|{remove:string}|{replace:string;rev:number};
 export type Result=PendingState&{data:Snapshot;online:boolean;applied:number;local:boolean;forks:Head[][]};
 const names=new Map<string,Promise<string>>();
 export function storageName(link:string){
@@ -39,6 +39,7 @@ async function persist(link:string,items:Change[]){
 }
 function record(items:Change[],op:Operation){
  if('choice' in op)return items;
+ if('batch' in op)return op.batch.reduce((a,j)=>{if(j.id||j.rev||!validate(j))throw Error('请核对导入内容');return queueChange(a,j)},items);
  if('remove' in op)return items.filter(c=>c.key!==op.remove);
  if('replace' in op)return items.map(c=>c.key===op.replace?{...c,key:crypto.randomUUID(),job:{...c.job,rev:op.rev}}:c);
  const {job,del}=op;
@@ -73,6 +74,22 @@ export async function synchronize(link:string,base:Snapshot|null,action?:Operati
    if(action&&'choice' in action)remote=await choose(link,remote,action.choice);
    data=remote.data;
   }catch(e){if(e instanceof AccessError||!data||(action&&'choice' in action))throw e;return result(false)}
+  // Keep uploads small. Persist every verified group before sending the next one.
+  const imports=items.filter(c=>c.op==='save'&&c.job.id.startsWith('local-')&&decide(c,remote!).kind==='ready');
+  if(imports.length>1){
+   for(let n=0;n<imports.length;n+=20){
+    const part=imports.slice(n,n+20);
+    try{
+     remote=await addNew(link,remote,part);data=remote.data;
+     await remember(link,{data,time:Date.now()});
+     items=items.filter(c=>!part.includes(c));await persist(link,items);applied+=part.length;
+    }catch(e){
+     if(e instanceof AccessError)throw e;
+     if(e instanceof RejectedChange){for(const c of part)reasons[c.key]=e.message;return result(true)}
+     return result(false);
+    }
+   }
+  }
   const rank=(c:Change)=>Number(c.op==='delete'&&c.job.id==='seed0');
   for(const change of items.slice().sort((a,b)=>rank(a)-rank(b))){
    const decision=decide(change,remote);
@@ -115,3 +132,5 @@ export function projected(data:Snapshot,items:Change[]){
  if(!source||!items.some(c=>c.job.id==='seed0'&&c.op==='delete'))return jobs;
  return jobs.map(j=>j.id==='seed1'&&j.rules.includes('receipt')?detach(source,j):j);
 }
+
+

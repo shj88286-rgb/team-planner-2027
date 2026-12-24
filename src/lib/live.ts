@@ -1,6 +1,6 @@
 import channel from './channel.json';
 import {derive,original,b64,from64,AccessError,RejectedChange,validPlan} from './edition';
-import {validate,type Job,type Snapshot} from './plan';
+import {occurrences,validate,type Job,type Snapshot} from './plan';
 import {prepare,type Change} from './pending';
 
 const scope='team-planner-2027/link/v3',payload='team-planner-2027/item/v3';
@@ -104,7 +104,37 @@ export async function choose(link:string,current:Remote,choice:Choice){
  return loadLive(link);
 }
 export function detach(source:Job,other:Job):Job{
- return {...other,freq:source.freq,rules:[...source.rules],day:source.day,date:source.date,tentative:source.tentative,overrides:{...source.overrides}};
+ // The follow-up inherits timing only. Never copy the supplier's title,
+ // assignments, meeting details or other content overrides.
+ const detached:Job={...other,freq:source.freq,rules:[...source.rules],day:source.day,date:source.date,tentative:source.tentative,overrides:{...source.overrides},end:source.end};
+ if(!source.moves&&!source.exceptions)return detached;
+ const exceptions={...other.exceptions},moves={...other.moves};
+ let sourceOffset=0,ownOffset=0,ownLength:number|undefined;
+ const keys=new Set([...Object.keys(source.exceptions||{}),...Object.keys(exceptions)]);
+ for(const date of [...keys].sort()){
+  const src=source.exceptions?.[date],own=other.exceptions?.[date];
+  const combined={...own};
+  if(src?.skip)combined.skip=true;
+  sourceOffset=src?.offset??sourceOffset;
+  ownOffset=own?.offset??ownOffset;
+  ownLength=own?.length??ownLength;
+  if(src?.offset!==undefined||own?.offset!==undefined)combined.offset=sourceOffset+ownOffset;
+  if(src?.length!==undefined)combined.length=ownLength??src.length;
+  if(Object.keys(combined).length)exceptions[date]=combined;
+ }
+ if(source.moves){
+  const linked=occurrences(other,[{...source,id:'seed0'}]);
+  const byKey=new Map(linked.map(o=>[o.key,o]));
+  for(const [date,src] of Object.entries(source.moves)){
+   const occurrence=byKey.get(date);
+   if(src.skip)moves[date]={...moves[date],skip:true};
+   else if(src.start||src.end)moves[date]=occurrence?
+    {...moves[date],start:occurrence.start,end:occurrence.end}:{...moves[date],skip:true};
+  }
+ }
+ if(Object.keys(moves).length)detached.moves=moves;
+ if(Object.keys(exceptions).length)detached.exceptions=exceptions;
+ return detached;
 }
 export async function writeLive(link:string,current:Remote,change:Change){
  const {room,seed,cipher}=await connect(link);
@@ -130,3 +160,20 @@ export async function writeLive(link:string,current:Remote,change:Change){
  if(decide(change,next).kind!=='done')throw Error('在线结果尚未确认。');
  return next;
 }
+
+
+// Only new, prevalidated items can enter this path. Existing keys are never removed.
+export async function addNew(link:string,current:Remote,changes:Change[]){
+ const {room,cipher}=await connect(link);
+ const patch:Record<string,string|null>={},now=Date.now();
+ await Promise.all(changes.map(async (c,i)=>{
+   if(c.op!=='save'||!c.job.id.startsWith('local-')||decide(c,current).kind!=='ready')throw new RejectedChange('计划已更新，请重新核对');
+   const id=c.job.id.slice(6),rev=revision();
+   await seal(cipher,{id,rev,created:now+i,time:now,change:c.key,job:{...c.job,id,rev}},patch);
+ }));
+ await exchange(room,patch);
+ const after=await loadLive(link);
+ if(changes.some(c=>decide(c,after).kind!=='done'))throw Error('仍有待确认的更改');
+ return after;
+}
+
