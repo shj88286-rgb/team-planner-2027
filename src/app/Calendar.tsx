@@ -17,8 +17,14 @@ const idFor=(o:Occ)=>o.job.id+'/'+o.key;
 const users=(o:Occ)=>o.part?[o.part.who]:ownerIds(o.job);
 const names=(o:Occ)=>users(o).map(i=>people[i]).join('、');
 const title=(o:Occ)=>o.part?.title||o.job.title;
-const tone=(o:Occ)=>users(o).length>1?'#516e8a':color(users(o)[0]);
-const paint=(tone:string)=>({'--event-tone':tone,'--event-bg':tone+'17'} as CSSProperties);
+const tone=(o:Occ)=>color(users(o)[0]);
+const bands=(c:string[],alpha='')=>c.length===1?c[0]+alpha:'linear-gradient(90deg,'+c.map((s,i)=>s+alpha+' '+(100*i/c.length)+'% '+(100*(i+1)/c.length)+'%').join(',')+')';
+function paint(o:Occ){
+ const tones=users(o).map(color);
+ const t=tone(o);
+ return {'--event-tone':t,'--event-bg':bands(tones,tones.length===1?'19':'2b'),'--stripe':bands(tones),'--event-ink':tones.length>1?'#203950':'color-mix(in srgb,'+t+' 77%, #102442)'} as CSSProperties
+}
+function ownerCount(o:Occ){return users(o).length}
 const meetings=(o:Occ)=>!o.part&&kindOf(o.job)==='meeting';
 const time=(o:Occ)=>o.job.startTime&&!o.part?o.job.startTime+(o.job.endTime?'–'+o.job.endTime:''):'';
 const span=(s:string,e:string)=>short(s)+(s===e?'':' – '+short(e));
@@ -43,18 +49,22 @@ function pack(list:Occ[],first:string,last:string) {
   return {item,start,end,row};
  });
 }
-export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,busy}:ViewProps) {
- const [unit,setUnit]=useState<Unit>('月'), [tray,setTray]=useState(false);
+type CalendarProps=ViewProps & {unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void};
+export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset}:CalendarProps) {
+ const [tray,setTray]=useState(false);
  const [zoom,setZoom]=useState(''),[pick,setPick]=useState(''), [preview,setPreview]=useState<Preview|null>(null);
  const [y,m,d]=parts(date);
  const now=today(),first=iso(m,1,y),start=addDays(date,-wd(m,d,y)), weekEnd=addDays(start,6);
  const root=useRef<HTMLElement>(null),dialog=useRef<HTMLDialogElement>(null),moving=useRef<Drag|null>(null),skip=useRef(false);
  useEffect(()=>{if(zoom&&!dialog.current?.open)dialog.current?.showModal()},[zoom]);
- useEffect(()=>{setPick('');setZoom('')},[date,unit]);
+ useEffect(()=>{setPick('');setZoom('');setTray(false)},[date,unit,owner]);
  const {planned,waiting,index}=useMemo(()=>{
   const sub:Occ[]=jobs.flatMap(job=>(job.parts||[]).map(part=>({job,part,key:'part:'+part.id,start:part.date,end:part.end||part.date})));
-  const data=[...events,...sub];
-  const planned=data.filter(o=>o.start).sort(sortEvents),waiting=data.filter(o=>!o.start&&inMonth(o,m));
+  const details=sub.filter(o=>owner==='all'||o.part?.who===+owner);
+  // A parent occupies one lane. A dated subtask also gets a lane when its parent has no dates.
+  const orphan=details.filter(o=>o.start&&!events.some(a=>a.job.id===o.job.id&&a.start&&a.start<=o.start&&a.end>=o.end));
+  const planned=[...events.filter(o=>o.start),...orphan].sort(sortEvents);
+  const waiting=[...events,...details].filter(o=>!o.start&&inMonth(o,m));
   const index=new Map<string,Occ[]>();
   for(const o of planned){
    let a=o.start<iso(1,1,y)?iso(1,1,y):o.start;
@@ -65,16 +75,11 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
    }
   }
   return {planned,waiting,index};
- },[jobs,events,m,y]);
+ },[jobs,events,m,y,owner]);
  const selected=waiting.find(o=>idFor(o)===pick);
- const go=(s:string)=>{if(!valid(s))return;setZoom('');onDate(s)};
- const jump=(inc:number)=>{
-  if(unit==='周')go(addDays(date,inc*7));
-  else {
-   const next=new Date(Date.UTC(y+(unit==='年'?inc:0),m-1+(unit==='月'?inc:0),1)), nm=next.getUTCMonth()+1,ny=next.getUTCFullYear();
-   go(iso(nm,Math.min(d,days(nm,ny).length),ny));
-  }
- };
+ const pendingParts=waiting.filter(o=>o.part).length;
+ const onScreen=unit==='年'?planned.length:planned.some(o=>unit==='月'?o.start<=iso(m,days(m,y).length,y)&&o.end>=first:o.start<=weekEnd&&o.end>=start);
+ const go=(s:string)=>{if(!valid(s))return;setZoom('');setPick('');onDate(s)};
  const open=(o:Occ)=>{setZoom('');onEdit(o.job,o)};
  const create=(s:string)=>{
   setZoom('');
@@ -121,44 +126,48 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
   } else setPreview({start:s,end:t,x:Math.max(10,Math.min(x+12,window.innerWidth-205)),y:Math.min(y+16,window.innerHeight-46),tone:tone(o)});
  };
  const activate=(f:()=>void)=>{if(!skip.current)f();skip.current=false};
+ const partsOn=(o:Occ,s:string)=>(o.part?[]:(o.job.parts||[]).filter(p=>p.date&&p.date<=s&&(p.end||p.date)>=s&&(owner==='all'||+owner===p.who)));
+ const showAgenda=(s:string)=>{if(window.matchMedia('(max-width:760px)').matches)go(s);else setZoom(s)};
  const agenda=(s:string,mobile=false)=><div className={'cl-agenda'+(mobile?' cl-slim':'')} key={s}>
   <header><strong>{short(s)}　周{weeks[dayInfo(s).w]}</strong>
   <button aria-label={'新增'+short(s)+'事项'} onClick={()=>create(s)}><Plus size={16}/>{selected?'排到当天':'新增'}</button>
   {!mobile&&<button aria-label="关闭" onClick={()=>setZoom('')}><X size={18}/></button>}</header>
-  <div>{(index.get(s)||[]).map(o=><button key={idFor(o)} style={paint(tone(o))} title={label(o)} onClick={()=>open(o)}>
-   <span><b>{meetings(o)&&<Video size={15}/>}{title(o)}</b><span>{[time(o),o.start!==o.end&&span(o.start,o.end),names(o),o.job.place].filter(Boolean).join(' · ')}</span></span>
+  <div>{(index.get(s)||[]).map(o=><button key={idFor(o)} data-owner-count={ownerCount(o)} style={paint(o)} title={label(o)} onClick={()=>open(o)}>
+   <span><b>{meetings(o)&&<Video size={15}/>}{title(o)}</b><span>{[time(o),o.start!==o.end&&span(o.start,o.end),names(o),o.job.place].filter(Boolean).join(' · ')}</span>
+   {partsOn(o,s).map(t=><span key={t.id} className="cl-task"><i style={{background:color(t.who)}}/>{people[t.who]} · {t.title}</span>)}</span>
    <ChevronRight size={16}/>
-  </button>)}</div>
+  </button>)}
+  {!index.get(s)?.length&&<p className="cl-clear">{dayInfo(s).rest?'休息日':'暂无安排'}</p>}</div>
  </div>;
- const caption=unit==='年'?y+'年':unit==='月'?y+'年'+m+'月':span(start,weekEnd);
+ 
  const isWeek=unit==='周';
  const displayFirst=isWeek?start:addDays(first,-wd(m,1,y));
  const rows=isWeek?1:Math.ceil((wd(m,1,y)+days(m,y).length)/7);
  const drawRow=(r:number)=>{
   const week=addDays(displayFirst,7*r),end=addDays(week,6),bars=pack(planned,week,end);
   const peak=bars.reduce((v,b)=>Math.max(v,b.row+1),0);
-  const shown=isWeek?Math.max(1,peak):Math.min(3,Math.max(2,peak));
+  const shown=isWeek?Math.max(1,peak):Math.min(4,Math.max(1,peak));
   const overflow=nums(7).map(i=>bars.filter(b=>b.row>=shown&&b.start<=i&&b.end>=i).length);
-  return <div key={week} className="cl-row" style={{'--rows':shown,'--more':overflow.some(Boolean)?'24px':'7px'} as CSSProperties}>
+  return <div key={week} className="cl-row" style={{'--rows':shown,'--more':overflow.some(Boolean)?'22px':'5px'} as CSSProperties}>
    {nums(7).map(i=>{
     const s=addDays(week,i), info=dayInfo(s),out=(!isWeek&&parts(s)[1]!==m)||parts(s)[0]!==y;
     const hit=preview&&preview.start<=s&&preview.end>=s;
     const count=index.get(s)?.length||0;
-    return <button type="button" key={s} className={'cl-day'+(info.rest?' cl-rest':'')+(out?' cl-out':'')+(s===now?' cl-current':'')+(hit?' cl-hit':'')}
+    return <button type="button" key={s} className={'cl-day'+(info.rest?' cl-rest':'')+(out?' cl-out':'')+(s===now?' cl-current':'')+(s===date?' cl-focus':'')+(hit?' cl-hit':'')}
      disabled={!valid(s)} aria-label={short(s)+' '+count+'项工作'} data-cal-date={valid(s,y)?s:undefined} style={{gridColumn:i+1,'--hit':preview?.tone} as CSSProperties}
      onClick={()=>{
       if(out&&!selected){go(s);return}
       if(!valid(s,y))return;
-      if(!selected&&window.matchMedia('(max-width:760px)').matches&&count){setZoom(s);return}
+      if(!selected&&(count||window.matchMedia('(max-width:760px)').matches)){showAgenda(s);return}
       create(s)
      }}>
-     <span><b>{info.n}</b>{info.tag&&<em>{info.tag}</em>}</span><Plus size={15}/>
+     <span><b>{info.n}</b>{info.tag&&<em>{info.tag}</em>}</span><Plus size={15} onClick={e=>{e.stopPropagation();create(s)}}/>
     </button>
    })}
    {bars.filter(b=>b.row<shown).map(({item:o,start:i,end:j,row})=>{
     const left=o.start<week,right=o.end>end,wide=j>i;
     return <button key={idFor(o)} aria-label={label(o)} title={label(o)} className={'cl-bar'+(left?' cl-from':'')+(right?' cl-to':'')+(wide?' cl-wide':'')+(kindOf(o.job)==='urgent'?' cl-urgent':'')}
-     style={{...paint(tone(o)),gridColumn:(i+1)+' / '+(j+2),gridRow:row+2}}
+     data-owner-count={ownerCount(o)} style={{...paint(o),gridColumn:(i+1)+' / '+(j+2),gridRow:row+2}}
      onClick={()=>activate(()=>open(o))} onPointerDown={e=>begin(e,o)} onLostPointerCapture={cancel}>
      {!left&&<span className="cl-handle" data-handle="start"/>}
      <span className="cl-subject">{meetings(o)&&<Video size={14}/>}{time(o)&&<strong>{isWeek||wide?time(o):o.job.startTime}</strong>}<b>{title(o)}</b></span>
@@ -167,7 +176,7 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
      {!right&&<span className="cl-handle" data-handle="end"/>}
     </button>
    })}
-   {overflow.map((v,i)=>v>0&&<button key={i} className="cl-more" style={{gridColumn:i+1,gridRow:shown+2}} onClick={()=>setZoom(addDays(week,i))}>+{v} 项</button>)}
+   {overflow.map((v,i)=>v>0&&<button key={i} className="cl-more" style={{gridColumn:i+1,gridRow:shown+2}} onClick={()=>showAgenda(addDays(week,i))}>+{v} 项</button>)}
   </div>;
  };
 
@@ -179,44 +188,33 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
      {weeks.map(x=><span key={x}>{x}</span>)}
      {days(k,y).map(day=>{
       const s=iso(k,day,y),info=dayInfo(s),list=index.get(s)||[],load=list.filter(o=>o.job.freq!=='daily').length;
+      const team=list.find(o=>ownerCount(o)>1);
       const label=short(s)+(list.length?'\n'+list.map(o=>[time(o),title(o),names(o)].filter(Boolean).join(' ')).join('\n'):'');
       return <button key={day} style={day===1?{gridColumnStart:info.w+1}:undefined} className={'cl-heat'+Math.min(4,load)+(info.rest?' cl-rest':'')+(s===now?' cl-current':'')}
        title={label} aria-label={label} onClick={()=>{go(s);setUnit('月')}}>
-       {day}{list.some(meetings)&&<i/>}
+       {day}{list.some(meetings)&&<i/>}{team?<span className="sharedDay" style={{background:bands(users(team).map(color))}}/>:!load&&list.length>0&&<span className="dailyDot" style={{background:tone(list[0])}}/>}
       </button>
      })}
     </div>
    </section>
  })}</div>;
- const offset=unit==='周'?7:1;
- const back=y===2026&&(unit==='年'||(unit==='月'?m===1:addDays(date,-offset)<'2026-01-01'));
- const next=y===2036&&(unit==='年'||(unit==='月'?m===12:addDays(date,offset)>'2036-12-31'));
  return <section ref={root} className={'cl-surface '+(isWeek?'cl-week':'cl-month')+(preview?' cl-moving':'')+(selected?' cl-choosing':'')} aria-label="工作日历"
    onPointerMove={e=>drag(e)} onPointerUp={e=>drag(e,true)} onPointerCancel={cancel}>
-   <header className="cl-head">
-    <h2 aria-live="polite">{caption}</h2>
-    <button className="cl-nav" aria-label={'上'+unit} onClick={()=>jump(-1)} disabled={back}><ChevronLeft size={17}/></button>
-    <button className="cl-nav" aria-label={'下'+unit} onClick={()=>jump(1)} disabled={next}><ChevronRight size={17}/></button>
-    <button className="cl-now" onClick={()=>{go(now);if(unit==='年')setUnit('月')}}>今天</button>
-    <div className="cl-push"/>
-    {unit!=='年'&&waiting.length>0&&<button className="cl-wait" aria-expanded={tray} onClick={()=>{setTray(!tray);setPick('')}}>
-     <CircleDashed size={15}/>待排期 <b>{waiting.length}</b>
+   {unit!=='年'&&waiting.length>0&&<button className="cl-wait" aria-expanded={tray} onClick={()=>{setTray(!tray);setPick('')}}>
+     <CircleDashed size={16}/>待排期 <b>{waiting.length-pendingParts||''}</b>{pendingParts>0&&<span>{waiting.length>pendingParts?'· ':''}子任务 {pendingParts}</span>}<ChevronRight size={15}/>
     </button>}
-    <div className="cl-switch">{(['年','月','周'] as const).map(u=>
-     <button key={u} aria-pressed={unit===u} onClick={()=>setUnit(u)}>{u}</button>
-    )}</div>
-   </header>
+    {filterActive&&!waiting.length&&!onScreen&&<div className="cl-nomatch">没有符合条件的工作 <button onClick={reset}>清除筛选</button></div>}
    {unit==='年'?drawYear():<>
     {tray&&waiting.length>0&&<div className="cl-tray">
-     {waiting.map(o=><button key={idFor(o)} aria-pressed={selected===o} style={paint(tone(o))} onPointerDown={e=>begin(e,o,'')} onLostPointerCapture={cancel}
+     {waiting.map(o=><button key={idFor(o)} aria-pressed={selected===o} data-owner-count={ownerCount(o)} style={paint(o)} onPointerDown={e=>begin(e,o,'')} onLostPointerCapture={cancel}
       onClick={()=>activate(()=>setPick(selected===o?'':idFor(o)))} title={label(o)}><GripVertical size={14}/>{title(o)}<span>{names(o)}</span></button>)}
      {selected&&<button className="cl-cancel" onClick={()=>setPick('')}>请选择日期 <X size={14}/></button>}
     </div>}
-    <div className="cl-grid">
+    <div className="cl-grid" style={{'--weeks':rows} as CSSProperties}>
      <div className="cl-labels">{weeks.map(x=><span key={x}>周{x}</span>)}</div>
      {nums(rows).map(drawRow)}
     </div>
-    {isWeek&&<div className="cl-smallweek">{nums(7).map(n=>addDays(start,n)).filter(s=>parts(s)[0]===y).map(s=>agenda(s,true))}</div>}
+    <div className="cl-smallweek">{isWeek?nums(7).map(n=>addDays(start,n)).filter(s=>parts(s)[0]===y).map(s=>agenda(s,true)):agenda(date,true)}</div>
    </>}
    {preview&&<div className="cl-preview" style={{left:preview.x,top:preview.y,backgroundColor:preview.tone}}>{span(preview.start,preview.end)}</div>}
    {zoom&&<dialog ref={dialog} className="cl-dialog" onClose={()=>setZoom('')} onClick={e=>{if(e.target===e.currentTarget)setZoom('')}}>

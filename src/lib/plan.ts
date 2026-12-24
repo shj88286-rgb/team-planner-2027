@@ -1,6 +1,6 @@
 export const people = ['','','',''];
 export const personOrder=[3,1,2,0];
-export const color=(i:number)=>['#8366ad','#4276c4','#16867b','#153f78'][i]||'#547491';
+export const color=(i:number)=>['#8366ad','#4276c4','#16867b','#be6436'][i]||'#547491';
 export const kinds = {routine:'常规工作',project:'专项工作',urgent:'临时工作',meeting:'会议活动'};
 export type Kind=keyof typeof kinds;
 export type Part={id:string;title:string;who:number;date:string;end:string};
@@ -230,4 +230,3 @@ export function changeOcc(job:Job,occ:Occ,start:string,end:string,scope:Scope,de
  if(!del&&occurrences(next).length<occurrences(job).length&&!job.rules.includes('receipt'))throw Error('批量调整将跨出本年度，请改为仅调整本次');
  return next;
 }
-

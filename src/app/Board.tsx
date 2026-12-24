@@ -1,11 +1,11 @@
 import {useState,useEffect,useRef,useCallback,type DragEvent} from 'react';
-import {CalendarDays,ChartGantt,Rows3,GripVertical,Search,Plus,ChevronDown,ChevronUp,Link2,Check,X,Pencil,Trash2,RotateCcw,Ellipsis,Upload,Download,Copy,CalendarClock,Video,ChevronRight,Filter,ArrowDownUp} from 'lucide-react';
+import {CalendarDays,Rows3,GripVertical,Search,Plus,ChevronDown,ChevronUp,Link2,Check,X,ChevronLeft,Menu,CalendarClock as Clock,Repeat2,BriefcaseBusiness,ArrowUpRight,RotateCcw,Ellipsis,Upload,Download,Copy,CalendarClock,Video,ChevronRight,ArrowDownUp} from 'lucide-react';
 import {Editor,Select,Panel} from './Editor';
 import Calendar from './Calendar';
-import Timeline from './Timeline';
+
 import {ImportDialog} from './Tools';
 import {exportSheet} from '@/lib/files';
-import {people,personOrder,ownerIds,color,kinds,kindOf,occurrences,months,yearOf,iso,days,short,today,changeOcc,period,periodLabel,origin,timing,blank,valid,validate,type Job,type Snapshot,type Occ,type Scope,type ViewProps} from '@/lib/plan';
+import {addDays,wd,people,personOrder,ownerIds,color,kinds,kindOf,occurrences,months,yearOf,iso,days,short,today,changeOcc,period,periodLabel,origin,timing,blank,valid,validate,type Job,type Snapshot,type Occ,type Scope,type ViewProps} from '@/lib/plan';
 import {SyncStatus,SyncNotices,WorkVersion} from './SnapshotView';
 import {AccessError,parseInvite,bestCopy,clearSaved} from '@/lib/edition';
 import {projected,synchronize,readDrafts,type Operation} from '@/lib/sync';
@@ -15,14 +15,28 @@ const cols={title:'工作事项',body:'工作内容',time:'工作时间',who:'�
 type Col=keyof typeof cols;
 const standard=Object.keys(cols) as Col[];
 
-const sizes={title:'minmax(185px,1.6fr)',body:'minmax(210px,3.1fr)',time:'minmax(150px,1.45fr)',who:'minmax(98px,1fr)'};
-const views=['工作计划','工作日历','协作时间轴'];
+const sizes={title:'minmax(160px,1.55fr)',body:'minmax(195px,3.2fr)',time:'minmax(125px,1.35fr)',who:'minmax(92px,1fr)'};
+type Scale='年'|'季'|'月'|'周';
 const years=Array.from({length:11},(_,i)=>2026+i);
 const dateNow=today();
 const initial=dateNow<'2027-01-01'?'2027-01-04':dateNow>'2036-12-31'?'2036-12-31':dateNow;
-const periods=Object.fromEntries([['all','全年'],...[1,2,3,4].map((n)=>['q'+n,'第'+'一二三四'[n-1]+'季度']),...months.map(n=>['m'+n,n+'月'])]);
-const typeList={all:'全部类型',...kinds,unscheduled:'待排期'};
+
+const labels={...kinds,waiting:'待排期'};
+const typeIcons={routine:Repeat2,project:BriefcaseBusiness,urgent:Clock,meeting:Video,waiting:CalendarClock};
+const tip=(a:string,b:string)=>!a?'待排期':short(a)+(b&&a!==b?' – '+short(b):'');
+const orderKinds=['meeting','urgent','project','routine','waiting'] as const;
 const tint=(i:number)=>({background:color(i)});
+function windowOf(date:string,scale:Scale){
+ const [y,m,d]=date.split('-').map(Number),s=scale==='年'?1:scale==='季'?1+3*Math.floor((m-1)/3):m,e=scale==='年'?12:scale==='季'?s+2:m,mon=addDays(date,-wd(m,d,y));
+ return scale==='周'?[mon,addDays(mon,6)]:[iso(s,1,y),iso(e,days(e,y).length,y)]
+}
+function shift(date:string,scale:Scale,step:number){
+ if(scale==='周')return addDays(date,step*7);
+ const [y,m,d]=date.split('-').map(Number);
+ const first=new Date(Date.UTC(y,m-1+step*({'年':12,'月':1,'季':3})[scale],1));
+ const nm=first.getUTCMonth()+1,ny=first.getUTCFullYear();
+ return iso(nm,Math.min(d,days(nm,ny).length),ny)
+}
 type Order={cols:Col[];rows:string[]};
 function move<T>(arr:T[],from:number,to:number){
  const copy=arr.slice();
@@ -33,7 +47,10 @@ const explain=(e:unknown)=>e instanceof Error&&/[一-龥]/.test(e.message)?e.mes
 export default function Board(){
  const [data,setData]=useState<Snapshot|null>(null),[error,err]=useState(''),[busy,setBusy]=useState(false),[toast,notify]=useState('');
 
- const [tab,view]=useState(0),[date,go]=useState(initial),[range,setRange]=useState('all');
+
+ const [tab,view]=useState(1),[date,go]=useState(initial),[scale,setScale]=useState<Scale>('月');
+ const [picker,pick]=useState(false),[nav,setNav]=useState(false),[finding,find]=useState(false),[fold,collapse]=useState<string[]>([]),[expanded,expand]=useState<string[]>([]);
+ const pickRef=useRef<HTMLDivElement>(null),searchRef=useRef<HTMLInputElement>(null);
  const [y,m,d]=date.split('-').map(Number);
  const [which,setOcc]=useState<Occ|undefined>(),[moving,setMoving]=useState<{o:Occ;a:string;b:string}|null>(null);
  const [imp,importing]=useState<'year'|'file'|null>(null),[arrange,sort]=useState(false);
@@ -114,16 +131,17 @@ export default function Board(){
   if(o&&Array.isArray(o.cols)&&o.cols.length===4&&standard.every(c=>o.cols.includes(c))&&Array.isArray(o.rows))setOrder(o)
  }catch{}},[key]);
  useEffect(()=>{
-  const off=(e:PointerEvent)=>{if(!popover.current?.contains(e.target as Node))open(false)};
-  const esc=(e:KeyboardEvent)=>{if(e.key==='Escape')open(false)};
+  const off=(e:PointerEvent)=>{if(!popover.current?.contains(e.target as Node))open(false);if(!pickRef.current?.contains(e.target as Node))pick(false)};
+  const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){open(false);pick(false);setNav(false);find(false)}};
   document.addEventListener('pointerdown',off);document.addEventListener('keydown',esc);
   return()=>{document.removeEventListener('pointerdown',off);document.removeEventListener('keydown',esc)}
  },[]);
  const setLayout=(o:Order)=>{setOrder(o);try{localStorage.setItem(key,JSON.stringify(o))}catch{notify('本次排序仅在当前页面有效')}};
- const clear=()=>{person('all');frequency('all');query('')};
+ const clear=()=>{person('all');frequency('all');query('');find(false)};
 
  const close=()=>{if(!locked.current){show(null);setDeleting(false);setMoving(null);setOcc(undefined);importing(null);err('');void run()}};
- const changeDate=(s:string)=>{if(valid(s)){go(s);if(+s.slice(0,4)!==y){setRange('all');clear()}}};
+
+ const changeDate=(s:string)=>{if(valid(s))go(s)};
  if(!data)return <main className="gate"><div>
   <img src="./favicon.svg" width="46" height="46" alt=""/>
   <h1>工作计划管理</h1><p role="status">{error||'正在载入工作计划…'}</p>
@@ -149,20 +167,43 @@ export default function Board(){
  const ids=Array.from(new Set([...order.rows,...jobs.map(j=>j.id)])).filter(i=>jobs.some(j=>j.id===i));
  const all=ids.map(i=>jobs.find(j=>j.id===i)!);
 
+
+ const [from,to]=windowOf(date,scale);
+ const windowed=scale!=='年';
  const qstr=q.trim().toLowerCase();
- const criterion=(j:Job)=>(p==='all'||ownerIds(j).includes(Number(p)))&&(f==='all'||f==='unscheduled'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...ownerIds(j).map(i=>people[i]),...(j.parts||[]).map(t=>t.title),...timing(j,all)].join(' ').toLowerCase().includes(qstr));
- const windowed=tab===0&&range!=='all';
- const mo=+range.slice(1),monthStart=range.startsWith('q')?mo*3-2:mo,monthEnd=range.startsWith('q')?mo*3:mo;
- const from=windowed?iso(monthStart,1,y):iso(1,1,y),to=windowed?iso(monthEnd,days(monthEnd,y).length,y):iso(12,31,y);
- const visible=(o:Occ)=>o.start?f!=='unscheduled'&&o.start<=to&&o.end>=from:(!windowed||o.key==='unset'||months.some(a=>a>=monthStart&&a<=monthEnd&&o.key==='p:'+period(origin(o.job,all),a)));
- const groups=all.map(j=>{
-   const instances=occurrences(j,all).filter(o=>visible(o)&&criterion(o.job));
-   const matching=criterion(j);
-   const pendingPart=j.parts?.some(x=>!x.date);
-   return {j,instances,show:instances.length||matching&&((!windowed&&f!=='unscheduled')||pendingPart||j.parts?.some(t=>t.date&&t.date<=to&&t.end>=from&&f!=='unscheduled'))}
- }).filter(t=>t.show);
- if(windowed&&!order.rows.length)groups.sort((a,b)=>(a.instances.find(v=>v.start)?.start||'z').localeCompare(b.instances.find(v=>v.start)?.start||'z'));
- const list=groups.map(v=>v.j),events=groups.flatMap(v=>v.instances);
+ const byKindAndText=(j:Job)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...ownerIds(j).map(i=>people[i]),...(j.parts||[]).map(t=>t.title),...timing(j,all)].join(' ').toLowerCase().includes(qstr));
+ const matches=(j:Job)=>(p==='all'||ownerIds(j).includes(+p))&&byKindAndText(j);
+ const inView=(o:Occ)=>o.start?o.start<=to&&o.end>=from:o.key==='unset'||months.some(a=>iso(a,days(a,y).length,y)>=from&&iso(a,1,y)<=to&&o.key==='p:'+period(origin(o.job,all),a));
+ const source=all.map(j=>{
+   const slots=occurrences(j,all);
+   const instances=slots.filter(inView);
+   return {j,slots,instances};
+ });
+ const groups=source.map(({j,slots,instances})=>{
+  const validSlots=slots.filter(o=>matches(o.job));
+  const matching=instances.filter(o=>matches(o.job));
+  const parts=(j.parts||[]).filter(t=>(p==='all'||t.who===+p)&&(!t.date||t.date<=to&&(t.end||t.date)>=from));
+  const show=matching.length>0||(matches(j)&&parts.length>0);
+  const active=matching.some(o=>o.start)||parts.some(t=>t.date);
+  const group=active?kindOf(j):'waiting' as const;
+  return {j,parts,instances:matching,show,group,validSlots}
+ });
+ const filtered=groups.filter(o=>o.show);
+ if(!order.rows.length&&windowed)filtered.sort((a,b)=>(a.instances.find(v=>v.start)?.start||'z').localeCompare(b.instances.find(v=>v.start)?.start||'z'));
+ const list=filtered.map(g=>g.j);
+ const events=groups.flatMap(g=>g.validSlots);
+ const tally=(i:number)=>source.filter(g=>g.instances.some(o=>byKindAndText(o.job)&&ownerIds(o.job).includes(i))).length;
+ const toggled=(state:string[],key:string)=>state.includes(key)?state.filter(k=>k!==key):[...state,key];
+ const resetFilters=()=>{clear();collapse([])};
+ const chooseView=(n:number)=>{view(n);if(n===1&&scale==='季')setScale('月');setNav(false);sort(false);pick(false);open(false)};
+ const selectPerson=(v:string)=>{person(p===v?'all':v);setNav(false);collapse([])};
+ const chooseKind=(v:string)=>{frequency(f===v?'all':v);setNav(false);collapse([])};
+ const changed=p!=='all'||f!=='all'||!!qstr;
+ const weekCaption=from.slice(0,7)===to.slice(0,7)?short(from).slice(0,-1)+'–'+(+to.slice(8))+'日':tip(from,to);
+ const weekCompact=from.slice(0,7)===to.slice(0,7)?weekCaption:from.slice(5).replace('-','/')+'–'+to.slice(5).replace('-','/');
+ const caption=scale==='年'?y+'年':scale==='月'?y+'年'+m+'月':scale==='季'?y+'年 · 第'+'一二三四'[Math.floor((m-1)/3)]+'季度':weekCaption;
+ const setCurrent=(s:string)=>{changeDate(s);pick(false);collapse([])}
+ const nextDate=(i:number)=>shift(date,scale,i);
  const start=(e:DragEvent,type:'row'|'col',id:string)=>{drag.current={type,id};e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id)};
  const end=()=>{drag.current=null;setMark('')};
  const transfer=(e:DragEvent,type:'row'|'col',id:string,drop=false)=>{
@@ -188,13 +229,13 @@ export default function Board(){
   if(yy!==y)changeDate(a);
   const j=blank(p==='all'?0:+p,mm,dd,yy);
   const kind=f in kinds?f as Job['kind']:s?'urgent':'project';
-  const unset=!s&&tab===0;
+  const unset=!s&&tab===0&&kind!=='meeting';
   edit({...j,kind,freq:unset?'unset':'once',rules:[unset?'unset':'once'],date:unset?'':a});
  };
  const submit=(j:Job,del=false,prior=selected.current)=>{
   if(locked.current)return;
   if(!validate(j)){err('请核对事项的负责人及起止时间');return}
-  void run({job:j,del,prior}).then(r=>{if(r&&!del&&!j.id){clear();if(['once','annual'].includes(j.freq)&&j.date)changeDate(j.date);if(windowed)setRange('all')}})
+  void run({job:j,del,prior}).then(r=>{if(r&&!del&&!j.id){if(!matches(j))resetFilters();if(['once','annual'].includes(j.freq)&&j.date)changeDate(j.date);if(['once','annual'].includes(j.freq)&&j.date)collapse([])}})
  };
  const write=(j:Job,del=false,scope:Scope='all')=>{
   if(scope!=='all'&&panel&&which&&j.id&&panel.id===j.id){
@@ -213,33 +254,109 @@ export default function Board(){
    submit(updated,false,itemsPending.find(c=>c.job.id===job.id)?.key||'');
   }catch(e){notify(explain(e));setMoving(null)}
  };
- const vp:ViewProps={jobs:list,all,events,date,onDate:changeDate,onAdd:create,busy,onEdit:(j,o)=>edit(j,false,o),onMove:(o,a,b)=>{
+ const vp:ViewProps={jobs:groups.filter(g=>g.validSlots.length||g.show).map(g=>g.j),all,events,date,onDate:changeDate,onAdd:create,busy,onEdit:(j,o)=>edit(j,false,o),onMove:(o,a,b)=>{
   if(!valid(a,y)||!valid(b,y)){notify('请选择本年度内的日期');return}
   if(!o.start||o.part||['once','annual','unset'].includes(o.job.freq))applyMove(o,a,b,'one');
   else setMoving({o,a,b})
  }};
+
  const cell=(j:Job,c:Col,instances:Occ[])=>{
-  const kind=kindOf(j),n=j.parts?.length;
-  if(c==='title')return <button onClick={()=>edit(j)} className="jobTitle"><b>{j.title}</b><span className={'typeLabel '+kind}>{kind==='meeting'&&<Video size={13}/>}{kinds[kind]}{n?' · '+n+' 项分工':''}</span>{itemsPending.some(t=>t.job.id===j.id)&&<span className="pendingMark">待同步</span>}</button>;
-  if(c==='body')return <span className="bodyText">{j.body||j.place||j.file||'—'}</span>;
-  if(c==='who')return <div className="persons">{ownerIds(j).map(i=><button key={i} onClick={()=>person(p===String(i)?'all':String(i))}><i style={tint(i)}/>{people[i]}</button>)}</div>;
+  const item=instances.length===1?instances[0].job:j;
+  const n=j.parts?.length;
+  if(c==='title')return <div className="titleLine">{!!n&&<button className="openParts" aria-label="展开分工" aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={()=>edit(j)}>{item.title}{!!n&&<span className="subCount">{n}</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button></div>;
+  if(c==='body')return <span className="bodyText" title={item.body}>{item.body||item.place||item.file||'—'}</span>;
+  if(c==='who')return <div className="persons">{ownerIds(item).map(i=><button key={i} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{people[i]}</button>)}</div>;
   const [label,detail]=timing(j,all);
-  const dates=instances.map(o=>o.start?short(o.start)+(o.end!==o.start?'—'+short(o.end):''):'待排期');
-  const specifics=windowed&&dates.length<=3&&j.freq!=='daily'&&j.freq!=='once'&&j.freq!=='annual';
-  return <button className="when" onClick={()=>edit(j)} aria-label={j.title+'工作时间'}><span>{specifics?dates.join('、'):label}</span>
-   {!specifics&&detail&&j.freq!=='daily'?<span>{detail}{j.tentative?' · 预排':''}</span>:null}</button>
+  const specific=windowed&&instances.length>0&&instances.length<=3&&j.freq!=='daily';
+  const when=specific?instances.map(o=>tip(o.start,o.end)).join('、'):label;
+  const desc=kindOf(item)==='meeting'&&item.startTime?[item.startTime,item.endTime].filter(Boolean).join('–'):specific||j.freq==='daily'?'':detail;
+  return <button className="when" onClick={()=>edit(j)} aria-label={j.title+'工作时间'}><span>{when}</span>{(desc||j.tentative)&&<span>{desc}{j.tentative?(desc?' · ':'')+'预排':''}</span>}</button>
  };
- const grid='35px '+order.cols.map(c=>sizes[c]).join(' ')+' 86px 88px';
+ const grid='30px '+order.cols.map(c=>sizes[c]).join(' ')+' 86px';
+ const table=<section className="planTable" role="table" aria-label="工作计划">
+ <div role="row" style={{gridTemplateColumns:grid}} className="row headings"><span/>{order.cols.map(c=><div role="columnheader" draggable key={c} onDragStart={e=>start(e,'col',c)} onDragOver={e=>transfer(e,'col',c)} onDrop={e=>transfer(e,'col',c,true)} onDragEnd={end} className={mark===c?'marked':''}>{cols[c]}</div>)}<div className="number" role="columnheader">{{'年':'全年','季':'季度','月':'本月','周':'本周'}[scale]}计划</div></div>
+ {orderKinds.map(g=>{
+  const rows=filtered.filter(r=>r.group===g);
+  if(!rows.length)return null;
+  const Icon=typeIcons[g];
+  return <section className="collection" key={g} role="rowgroup">
+   <button className="groupHeading" onClick={()=>collapse(toggled(fold,g))} aria-expanded={!fold.includes(g)}>
+   <ChevronRight size={16}/><Icon size={16}/>{labels[g]}<span>{rows.length}</span></button>
+   {!fold.includes(g)&&rows.map(({j,instances,parts})=><div key={j.id} className="taskLine">
+    <div role="row" className={'row dataRow'+(mark===j.id?' over':'')} style={{gridTemplateColumns:grid}} onDragOver={e=>transfer(e,'row',j.id)} onDrop={e=>transfer(e,'row',j.id,true)} onClick={e=>{if(!(e.target as HTMLElement).closest('button,.grip'))edit(j)}}>
+    <div className="grip" draggable onDragStart={e=>start(e,'row',j.id)} onDragEnd={end} title="拖动调整顺序"><GripVertical size={17}/></div>
+    {order.cols.map(c=><div role="cell" key={c} className={'cell '+c}>{cell(j,c,instances)}</div>)}
+    <div className="number cell" role="cell">{g==='waiting'?'—':<><b>{instances.length}</b> {j.unit}</>}</div>
+    {arrange&&<div className="rowMove"><button aria-label="上移事项" onClick={()=>moveRow(j,-1)} disabled={ids[0]===j.id}><ChevronUp size={18}/></button><button aria-label="下移事项" onClick={()=>moveRow(j,1)} disabled={ids[ids.length-1]===j.id}><ChevronDown size={18}/></button></div>}
+    </div>
+    {expanded.includes(j.id)&&<div className="subItems">{parts.map(t=><button key={t.id} onClick={()=>edit(j)}><i style={tint(t.who)}/><strong>{t.title}</strong><span>{tip(t.date,t.end)}</span><span>{people[t.who]}</span></button>)}{!parts.length&&<button onClick={()=>edit(j)}>查看全部分工<ArrowUpRight size={14}/></button>}</div>}
+   </div>)}
+  </section>
+ })}
+ {!list.length&&<div className="empty"><CalendarClock size={30}/>{changed?'没有符合条件的工作':'这段时间暂无安排'}{changed?<button onClick={resetFilters}>清除筛选</button>:<button onClick={()=>importing('file')}>导入 Excel</button>}</div>}
+ </section>;
+ const navLinks=<nav aria-label="切换视图">{[1,0].map(i=>{const Icon=i?CalendarDays:Rows3;return <button key={i} data-view={i?'calendar':'list'} aria-pressed={tab===i} onClick={()=>chooseView(i)}><Icon size={19}/>{i?'工作日历':'工作计划'}</button>})}</nav>;
+ const controls=<div className="cl-switch" role="group" aria-label="时间范围">
+ {(tab?['年','月','周']:['年','季','月','周']).map(u=><button key={u} aria-pressed={scale===u} onClick={()=>{setScale(u as Scale);collapse([])}}>{u}</button>)}
+ </div>;
+ const account=<div className="account"><SyncStatus online={online} syncing={syncing||busy} count={itemsPending.length+forks.length} retry={retry}/><button className="teamLink" onClick={copyTeamLink} aria-label="复制协作链接" title="复制协作链接，拿到链接的人都能编辑"><Link2 size={18}/></button></div>;
  return <>
- <header className="top"><div className="wrap">
-  <div className="brand"><img src="./favicon.svg" alt=""/><b>{data.unitName}</b><i/><span>{data.department}</span></div>
-  <div className="account"><SyncStatus online={online} syncing={syncing||busy} count={itemsPending.length+forks.length} retry={retry}/><button className="teamLink" onClick={copyTeamLink} aria-label="复制协作链接" title="拿到链接的人都能查看和编辑"><Link2 size={16}/><span>复制协作链接</span></button></div>
- </div></header>
- <div className="mast"><div className="land"/><div className="wrap"><div className="mastTitle">
- <h1>工作计划管理</h1><Select label="切换年份" choices={Object.fromEntries(years.map(n=>[n,n+' 年']))} value={String(y)} onChange={v=>changeDate(iso(m,Math.min(d,days(m,+v).length),+v))}/></div>
- <nav aria-label="工作计划视图">{views.map((v,i)=>{const Icon=[Rows3,CalendarDays,ChartGantt][i];return <button key={i} aria-pressed={i===tab} onClick={()=>{if(i&&windowed)changeDate(from);view(i);open(false)}}><Icon size={18}/>{v}</button>})}</nav>
- </div></div>
- <main className="wrap">
+ <div className="desk">
+ {nav&&<button className="railMask" aria-label="关闭侧栏" onClick={()=>setNav(false)}/>}
+ <aside className={'rail'+(nav?' isOpen':'')}>
+  <div className="brand"><img src="./favicon.svg" alt=""/><div><b>{data.unitName}</b><span>{data.department}</span></div><button aria-label="收起侧栏" onClick={()=>setNav(false)}><X size={18}/></button></div>
+  {navLinks}
+  <div className="railFilter">
+   <section className="people"><header>负责人<button className="railAll" aria-pressed={p==='all'} onClick={()=>selectPerson('all')}>全部</button></header>
+    {personOrder.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{people[i]}<span>{p===String(i)?<Check size={16}/>:tally(i)}</span></button>)}
+   </section>
+   <section className="kindFilter"><header>工作类型<button className="railAll" aria-pressed={f==='all'} onClick={()=>chooseKind('all')}>全部</button></header>
+   {(Object.keys(kinds) as Array<keyof typeof kinds>).map(k=>{const Icon=typeIcons[k];return <button key={k} onClick={()=>chooseKind(k)} aria-pressed={f===k}><Icon size={16}/>{kinds[k]}{f===k&&<Check size={16}/>}</button>})}
+   </section>
+  </div>
+  <div className="railScape"/>{account}
+ </aside>
+ <main className="workspace">
+  <div className="mobileTop"><button aria-label="筛选和成员" onClick={()=>setNav(true)}><Menu size={21}/></button>{navLinks}<button className="add" onClick={()=>create()} disabled={busy} aria-label="添加工作"><Plus size={18}/></button></div>
+  <header className="barTop">
+   <div className="periodBox" ref={pickRef}>
+    <button className="periodBtn" aria-label={'选择日期，当前'+caption} aria-expanded={picker} onClick={()=>pick(!picker)}><h1>{scale==='周'?<><span className="weekFull">{weekCaption}</span><span className="weekCompact">{weekCompact}</span></>:caption}</h1><ChevronDown size={17}/></button>
+    {picker&&<div className="periodMenu"><div><button onClick={()=>changeDate(shift(date,'年',-1))} disabled={y===2026} aria-label="上一年"><ChevronLeft/></button>
+     <Select label="切换年份" choices={Object.fromEntries(years.map(n=>[n,n+' 年']))} value={String(y)} onChange={v=>changeDate(iso(m,Math.min(d,days(m,+v).length),+v))}/>
+     <button onClick={()=>changeDate(shift(date,'年',1))} disabled={y===2036} aria-label="下一年"><ChevronRight/></button></div>
+     <section>{months.map(i=><button key={i} aria-pressed={m===i} onClick={()=>{setScale('月');setCurrent(iso(i,1,y))}}>{i}月</button>)}</section>
+     <button onClick={()=>{setScale('年');pick(false)}}>查看全年</button><button className="pickToday" onClick={()=>{setScale('月');setCurrent(today())}}>今天</button></div>}
+   </div>
+   <div className="stepper">{[-1,1].map(i=><button key={i} aria-label={(i<0?'上':'下')+scale} disabled={!valid(nextDate(i))} onClick={()=>setCurrent(nextDate(i))}>{i<0?<ChevronLeft size={18}/>:<ChevronRight size={18}/>}</button>)}</div>
+   <button className="now" onClick={()=>{setCurrent(today());if(scale==='年'||scale==='季')setScale('月')}}>今天</button>
+   <div className="flexfill"/>
+   {controls}
+   <button className="find" title="搜索" aria-label="搜索工作" aria-pressed={finding||!!q} onClick={()=>{find(!finding);if(!finding)requestAnimationFrame(()=>searchRef.current?.focus())}}><Search size={18}/></button>
+ <div className="popAnchor" ref={popover}>
+  <button className="config" title="更多操作" aria-label="更多操作" aria-expanded={pop} onClick={()=>open(!pop)}><Ellipsis size={20}/></button>
+  {pop&&<div className="popover">
+   <button onClick={()=>{open(false);err('');importing('file')}}><Upload/>导入 Excel</button>
+   <button onClick={()=>{open(false);try{exportSheet(list,all,y)}catch{notify('未能导出，请重试')}}} disabled={!list.length}><Download/>导出当前计划</button>
+   {y>2026&&<button onClick={()=>{open(false);err('');importing('year')}}><Copy/>沿用上年计划</button>}
+   <button className="insideMobile" onClick={()=>{open(false);void copyTeamLink()}}><Link2/>复制协作链接</button>
+   {tab===0&&<><hr/><button onClick={()=>{open(false);sort(!arrange)}}><ArrowDownUp/>调整排列</button><button onClick={()=>{open(false);setLayout({cols:standard,rows:[]})}}><RotateCcw/>恢复默认排序</button></>}
+  </div>}
+ </div>
+
+    <button className="primary add" disabled={busy} onClick={()=>create()}><Plus size={18}/>新增事项</button>
+  </header>
+  <div className="quickPeople" role="group" aria-label="按负责人筛选">
+   <button aria-pressed={p==='all'} onClick={()=>selectPerson('all')}>全部</button>
+   {personOrder.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{people[i]}</button>)}
+  </div>
+  {(finding||changed||y>2027)&&<div className={'filterLine'+(p!=='all'&&!finding&&!q&&f==='all'&&y<=2027?' personOnly':'')}>
+   {(finding||q)&&<div className="query"><Search size={16}/><input placeholder="搜索事项、内容或姓名" aria-label="搜索事项" ref={searchRef} value={q} onChange={e=>query(e.target.value)} /><button onClick={()=>{query('');find(false)}} aria-label="关闭搜索"><X size={16}/></button></div>}
+   {p!=='all'&&<button onClick={()=>person('all')}><i style={tint(+p)}/>{people[+p]}<X size={13}/></button>}
+   {f!=='all'&&<button onClick={()=>frequency('all')}>{kinds[f as keyof typeof kinds]}<X size={13}/></button>}
+   {changed&&<span>{list.length} 项</span>}
+   {changed&&<button className="reset" onClick={resetFilters}>清除筛选</button>}
+   {y>2027&&<span>暂按周一至周五预排</span>}
+  </div>}
  <SyncNotices online={online} syncing={syncing} items={itemsPending} reasons={reasons} server={data.jobs} blocked={forks.map(g=>g[0].id)} discard={key=>void run({remove:key})} replace={(key,rev)=>void run({replace:key,rev})} busy={busy} retry={retry}/>
  {forks.map(g=><section className="syncNotice" key={g[0].id}><b>同一事项被同时修改，请选择要保留的版本</b>
   <div className="syncVersions compare">{g.map((v,i)=><div key={v.tag}>
@@ -249,50 +366,17 @@ export default function Board(){
    }}>{v.job?'保留这个版本':'确认删除'}</button></div>
   </div>)}</div></section>)}
 
- <div className="toolbar">
- <div className="people" role="group" aria-label="按负责人筛选">
- <button aria-pressed={p==='all'} onClick={()=>person('all')}>全部成员</button>
- {personOrder.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>person(p===String(i)?'all':String(i))}><i style={tint(i)}/>{people[i]}</button>)}
- </div>
- <div className="controls">
- <label className="search"><Search size={17}/><input aria-label="搜索事项" placeholder="搜索工作事项" value={q} onChange={e=>query(e.target.value)}/>{q&&<button aria-label="清空搜索" onClick={()=>query('')}><X size={15}/></button>}</label>
- {tab===0&&<Select label="筛选时间" value={range} choices={periods} onChange={setRange}/>}
- <Select label="工作类型筛选" value={f} choices={typeList} onChange={frequency}/>
- <button className="primary add" disabled={busy} onClick={()=>create()}><Plus size={19}/>新增事项</button>
- <div className="popAnchor" ref={popover}>
-  <button className="config" title="更多操作" aria-label="更多操作" aria-expanded={pop} onClick={()=>open(!pop)}><Ellipsis size={20}/></button>
-  {pop&&<div className="popover">
-   <button onClick={()=>{open(false);err('');importing('file')}}><Upload/>导入 Excel</button>
-   <button onClick={()=>{open(false);try{exportSheet(list,all,y)}catch{notify('未能导出，请重试')}}} disabled={!list.length}><Download/>导出当前计划</button>
-   {y>2026&&<button onClick={()=>{open(false);err('');importing('year')}}><Copy/>沿用上年计划</button>}
-   {tab===0&&<><hr/><button onClick={()=>{open(false);sort(!arrange)}}><ArrowDownUp/>调整排列</button><button onClick={()=>{open(false);setLayout({cols:standard,rows:[]})}}><RotateCcw/>恢复默认排序</button></>}
-  </div>}
- </div>
- </div></div>
  {arrange&&!tab&&<div className="sortbox">{order.cols.map((c,i)=><div key={c}>{cols[c]}<button aria-label={cols[c]+'左移'} disabled={i===0} onClick={()=>setLayout({...order,cols:move(order.cols,i,i-1)})}><ChevronUp size={15}/></button><button aria-label={cols[c]+'右移'} disabled={i===3} onClick={()=>setLayout({...order,cols:move(order.cols,i,i+1)})}><ChevronDown size={15}/></button></div>)}<button onClick={()=>sort(false)}>完成</button></div>}
  {error&&!panel&&!imp&&!moving&&<div className="warning" role="alert">{error} <button onClick={retry}>重新载入</button></div>}
- <div className="surface">
- {tab===1?<Calendar {...vp}/>:tab===2?<Timeline {...vp}/>:<section className="planTable" role="table" aria-label="工作计划">
- <div role="row" style={{gridTemplateColumns:grid}} className="row headings"><span/>{order.cols.map(c=><div role="columnheader" draggable key={c} onDragStart={e=>start(e,'col',c)} onDragOver={e=>transfer(e,'col',c)} onDrop={e=>transfer(e,'col',c,true)} onDragEnd={end} className={mark===c?'marked':''}>{cols[c]}</div>)}<div className="number" role="columnheader">{!windowed?'全年计划':range[0]==='q'?'季度计划':'本月计划'}</div><div role="columnheader" className="operationHead">操作</div></div>
- {groups.map(({j,instances})=><div key={j.id} role="row" className={'row dataRow'+(mark===j.id?' over':'')} style={{gridTemplateColumns:grid}} onDragOver={e=>transfer(e,'row',j.id)} onDrop={e=>transfer(e,'row',j.id,true)}>
-  <div className="grip" draggable onDragStart={e=>start(e,'row',j.id)} onDragEnd={end} title="拖动调整顺序"><GripVertical size={17}/></div>
-  {order.cols.map(c=><div role="cell" key={c} className={'cell '+c}><label>{cols[c]}</label>{cell(j,c,instances)}</div>)}
-  <div className="number cell" role="cell"><label>计划</label><b>{instances.length}</b>{j.unit}</div>
-  <div className="rowControls" role="cell"><button aria-label={'编辑'+j.title} title="编辑事项" className="icon" onClick={()=>edit(j)}><Pencil/></button><button aria-label={'删除'+j.title} className="icon removeJob" title="删除事项" onClick={()=>edit(j,true)}><Trash2/></button></div>
 
-  {arrange&&<div className="rowMove"><button aria-label="上移事项" onClick={()=>moveRow(j,-1)} disabled={ids[0]===j.id}><ChevronUp size={18}/></button><button aria-label="下移事项" onClick={()=>moveRow(j,1)} disabled={ids[ids.length-1]===j.id}><ChevronDown size={18}/></button></div>}
- </div>)}
- {!list.length&&<div className="empty"><CalendarClock size={30}/>{jobs.length?'没有符合条件的工作':y+' 年暂无计划'}{jobs.length?<button onClick={()=>{clear();setRange('all')}}>清除筛选</button>:<button onClick={()=>importing('file')}>导入 Excel</button>}</div>}
- </section>}</div>
- <footer className="foot"><span>共 {list.length} 项工作</span>{y>2027&&<span>暂按周一至周五预排</span>}{(q||f!=='all'||p!=='all'||windowed)&&<button onClick={()=>{clear();setRange('all')}}>清除筛选</button>}</footer>
+  <div className="surface">{tab?<Calendar {...vp} unit={scale==='季'?'月':scale} setUnit={setScale} owner={p} filterActive={changed} reset={resetFilters}/>:table}</div>
  </main>
- {panel&&<Editor key={panel.id} deleting={deleting} offline={!online&&!syncing} job={panel} all={all} month={m} day={d} write={write} close={close} busy={busy} error={error} occ={which}/>}
+ </div>
+  {panel&&<Editor key={panel.id} deleting={deleting} offline={!online&&!syncing} job={panel} all={all} month={m} day={d} write={write} close={close} busy={busy} error={error} occ={which}/>}
  {moving&&<Panel heading="调整重复事项" close={close}><div className="moveDialog"><h3>{moving.o.job.title}</h3>
  <p>{short(moving.o.start)} → {short(moving.a)}{moving.b!==moving.a?' — '+short(moving.b):''}</p>
  {(['one','future','all'] as Scope[]).map((s,i)=><button key={s} disabled={busy} onClick={()=>applyMove(moving.o,moving.a,moving.b,s)}>{['仅本次','本次及以后','全部'][i]}<ChevronRight size={17}/></button>)}{error&&<p role="alert">{error}</p>}</div></Panel>}
- {imp&&<ImportDialog year={y} all={all} previous={everyJob.filter(j=>yearOf(j)===y-1)} mode={imp} close={close} error={error} busy={busy} onApply={batch=>{if(batch.length)void run({batch}).then(r=>{if(r){clear();setRange('all');view(0)}})}}/>}
+ {imp&&<ImportDialog year={y} all={all} previous={everyJob.filter(j=>yearOf(j)===y-1)} mode={imp} close={close} error={error} busy={busy} onApply={batch=>{if(batch.length)void run({batch}).then(r=>{if(r){clear();setScale('年');view(0)}})}}/>}
  {toast&&<div className="toast" role="status">{toast}</div>}
  </>
 }
-
-
