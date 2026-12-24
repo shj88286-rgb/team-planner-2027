@@ -76,3 +76,13 @@
  .quickPeople button{font-size:12px;padding:0 4px}
  .periodBtn h1{font-size:13px}
 }
+
+.ed-assign{display:flex;align-items:center;gap:12px}
+.ed-assign button.ed-unassigned{font-size:13px;color:#50657c;padding:4px 8px;border-radius:6px}
+.ed-assign button.ed-unassigned[aria-pressed=true]{color:#214974;background:#e8f0fa}
+@media(max-width:500px){
+ .quickPeople{overflow-x:auto;scrollbar-width:thin}
+ .quickPeople:has(button:nth-child(6)) button{padding-inline:3px;font-size:12px;gap:3px;flex-shrink:0}
+ .quickPeople:has(button:nth-child(6)) i{width:7px;height:7px}
+}
+@media(max-height:780px){.railFilter:has(.people>button:nth-of-type(5)) section>button{height:34px}}

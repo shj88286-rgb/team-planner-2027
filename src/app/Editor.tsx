@@ -1,7 +1,7 @@
 'use client';
 import {useState,useRef,useEffect,type ReactNode,type CSSProperties} from 'react';
 import {Check,ChevronDown,Trash2,X,CalendarDays,Plus,Copy,ListTree,CircleAlert,ExternalLink,Video} from 'lucide-react';
-import {people,personOrder,ownerIds,kinds,kindOf,color,range,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,type Job,type Frequency,type Occ,type Part} from '@/lib/plan';
+import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,type Job,type Frequency,type Occ,type Part} from '@/lib/plan';
 import './panels.css';
 
 type Scope='one'|'future'|'all';
@@ -25,7 +25,7 @@ export function Panel({heading,close,children,tools}:{heading:string;close:()=>v
  </dialog>
 }
 export function Avatar({person}:{person:number}){
- return <span className={'avatar a'+person} aria-hidden="true">{people[person]?.[0]}</span>
+ return <span className={'avatar a'+person} aria-hidden="true">{ownerName(person)?.[0]}</span>
 }
 export function Select({value,onChange,choices,label,disabled=false}:{value:string;onChange:(key:string)=>void;choices:Record<string,string>;label:string;disabled?:boolean}){
  return <span className="select"><select aria-label={label} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}>{Object.entries(choices).map(([key,v])=><option key={key} value={key}>{v}</option>)}</select><ChevronDown size={16}/></span>
@@ -52,7 +52,7 @@ function collision(j:Job,all:Job[],planned:Occ[],skip:string){
   for(const b of occurrences(other,all)){
    const v=b.job;
    if(!b.start||kindOf(v)!=='meeting'||!v.startTime||!v.endTime)continue;
-   const names=ownerIds(v).filter(n=>activeOwners(j).includes(n)).map(n=>people[n]);
+   const names=ownerIds(v).filter(n=>n!==UNASSIGNED&&activeOwners(j).includes(n)).map(n=>ownerName(n));
    if(!names.length)continue;
    for(const a of planned){
     if(!a.start||a.start>b.end||a.end<b.start)continue;
@@ -93,7 +93,7 @@ function Parts({job,update,min,max}:{job:Job;update:(v:Partial<Job>)=>void;min:s
    <div className="ed-part-title">
     <span>{String(i+1).padStart(2,'0')}</span>
     <label className="ed-field"><input aria-label={'子任务'+(i+1)} required maxLength={70} placeholder="子任务名称" value={p.title} onChange={e=>patch(p.id,{title:e.target.value})}/></label>
-    <label className="ed-field"><span className="select"><select aria-label={'子任务'+(i+1)+'负责人'} value={p.who} onChange={e=>patch(p.id,{who:+e.target.value})}>{personOrder.map(k=><option key={k} value={k}>{people[k]}</option>)}</select><ChevronDown size={16}/></span></label>
+    <label className="ed-field"><span className="select"><select aria-label={'子任务'+(i+1)+'负责人'} value={p.who} onChange={e=>patch(p.id,{who:+e.target.value})}>{ownerOptions.map(k=><option key={k} value={k}>{ownerName(k)}</option>)}</select><ChevronDown size={16}/></span></label>
     <button type="button" className="ed-part-delete" aria-label={'删除子任务'+(i+1)} onClick={()=>update({parts:parts.filter(v=>v.id!==p.id)})}><Trash2 size={16}/></button>
    </div>
    <div className="ed-split">
@@ -190,7 +190,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  }
 
  const toggleOwner=(n:number)=>{
-  const ids=ownerList.includes(n)?ownerList.filter(id=>id!==n):[...ownerList,n];
+  const ids=ownerList.includes(UNASSIGNED)?[n]:ownerList.includes(n)?ownerList.filter(id=>id!==n):[...ownerList,n];
   update({owners:ids,who:ids[0]??j.who});
  };
  const dated=planned.filter(x=>x.start);
@@ -205,16 +205,19 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
     {!confirm&&scopeControls}
     <Segment choices={kinds} value={kind} label="工作类型" onChange={changeKind}/>
     <label className="ed-field">{meeting?'会议名称':'工作事项'}<input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70} onChange={e=>update({title:e.target.value})}/></label>
-    <label className="ed-field">{meeting?'会议安排':'工作内容'}<textarea rows={2} maxLength={500} placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/></label>
+    <label className="ed-field">{meeting?'会议安排':'工作内容'}<textarea rows={Math.min(6,Math.max(2,j.body.split("\n").length+Math.floor(j.body.length/48)))} maxLength={500} placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/></label>
     <div className="ed-block" role="group" aria-label={peopleTitle}>
      <div className="ed-titlerow"><span className="ed-label">{peopleTitle}</span>
-      <button type="button" className="ed-subtle" onClick={()=>update({owners:ownerList.length===personOrder.length?[]:[j.who,...personOrder.filter(k=>k!==j.who)]})}>{ownerList.length===personOrder.length?'取消全选':'全选'}</button>
+      <div className="ed-assign">
+       <button type="button" className="ed-subtle ed-unassigned" aria-pressed={ownerList.includes(UNASSIGNED)} onClick={()=>update({who:UNASSIGNED,owners:undefined})}>{ownerList.includes(UNASSIGNED)&&<Check size={14}/>}待分配</button>
+       <button type="button" className="ed-subtle" onClick={()=>{const ids=ownerList.length===personOrder.length?[]:j.who===UNASSIGNED?[...personOrder]:[j.who,...personOrder.filter(k=>k!==j.who)];update({owners:ids,who:ids[0]??j.who})}}>{ownerList.length===personOrder.length?'取消全选':'全选'}</button>
+      </div>
      </div>
      <div className="ed-options">{personOrder.map(n=>{
       const tone=color(n),on=ownerList.includes(n);
       return <button className="ed-opt ed-member" type="button" key={n} aria-pressed={on} onClick={()=>toggleOwner(n)}
         style={{'--tone':tone,'--stripe':tone,'--fill':tone+'10'} as CSSProperties}>
-        {on?<Check size={15}/>:<i/>}{people[n]}
+        {on?<Check size={15}/>:<i/>}{ownerName(n)}
       </button>
      })}</div>
     </div>
@@ -286,5 +289,3 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
   </form>
  </Panel>
 }
-
-

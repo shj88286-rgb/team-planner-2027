@@ -1,6 +1,6 @@
 'use client';
 import { RefreshCw } from 'lucide-react';
-import { ownerIds, people, short, timing, type Job } from '@/lib/plan';
+import { ownerIds, ownerName, short, timing, type Job } from '@/lib/plan';
 import { displayJobs, prepare, type Change } from '@/lib/pending';
 import './snapshot.css';
 
@@ -37,9 +37,9 @@ export function WorkVersion({label,job,all}:{label:string;job:Job;all:Job[]}) {
   return <section className="workVersion">
     <span>{label}</span>
     <strong>{job.title}</strong>
-    <div>{ownerIds(job).map(i=>people[i]).join('、')} · {timing(job,all).filter(Boolean).join(' · ')}{job.tentative?' · 预排':''}</div>
+    <div>{ownerIds(job).map(i=>ownerName(i)).join('、')} · {timing(job,all).filter(Boolean).join(' · ')}{job.tentative?' · 预排':''}</div>
     {dates.length>0 && <div>{dates.join('、')}</div>}
-    {job.parts?.map(p=><div key={p.id}>{p.title} · {people[p.who]} · {short(p.date)}</div>)}
+    {job.parts?.map(p=><div key={p.id}>{p.title} · {ownerName(p.who)} · {short(p.date)}</div>)}
     {job.place&&<div>{job.place} {job.startTime} {job.endTime}</div>}
     {job.body && <p>{job.body}</p>}
     {job.file && <div>交付材料　{job.file}</div>}
@@ -93,4 +93,3 @@ export function SyncNotices({online,syncing,items,reasons,server,blocked=[],disc
     </details>}
   </aside>;
 }
-

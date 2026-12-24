@@ -1,6 +1,10 @@
 export const people = ['','','',''];
 export const personOrder=[3,1,2,0];
-export const color=(i:number)=>['#8366ad','#4276c4','#16867b','#be6436'][i]||'#547491';
+// A pending assignment is a status, never a member of the shared roster.
+export const UNASSIGNED=-1;
+export const ownerOptions=[...personOrder,UNASSIGNED];
+export const ownerName=(i:number)=>i===UNASSIGNED?'待分配':people[i];
+export const color=(i:number)=>i===UNASSIGNED?'#68798d':['#8366ad','#4276c4','#16867b','#be6436'][i]||'#547491';
 export const kinds = {routine:'常规工作',project:'专项工作',urgent:'临时工作',meeting:'会议活动'};
 export type Kind=keyof typeof kinds;
 export type Part={id:string;title:string;who:number;date:string;end:string};
@@ -22,7 +26,7 @@ export const range=(n:number)=>Array.from({length:n},(_,i)=>i+1);
 export const months=range(12);
 
 export const kindOf=(j:Job):Kind=>j.kind||(['once','unset'].includes(j.freq)?'project':'routine');
-export const ownerIds=(j:Job)=>personOrder.filter(i=>(j.owners?.length?j.owners.includes(i):i===j.who)||j.parts?.some(p=>p.who===i));
+export const ownerIds=(j:Job)=>ownerOptions.filter(i=>(j.owners?.length?j.owners.includes(i):i===j.who)||j.parts?.some(p=>p.who===i));
 export const yearOf=(j:Job)=>j.year??2027;
 export const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10);
 export const addDays=(s:string,n:number)=>new Date(Date.parse(s+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
@@ -129,15 +133,16 @@ export function timing(j:Job,jobs:Job[]=[]):[string,string]{
 export const options:Record<Frequency,string[]>={daily:['daily'],weekly:['1','2','3','4','5'],monthly:['first','mid','last','other','float','third','fifth','press'],quarter:['qstart','qend','choose'],half:['hstart','hend','choose'],once:['once'],annual:['annual'],unset:['unset']};
 export function blank(who:number,m:number,d:number,year=2027):Job{return {year,id:'',rev:0,title:'',body:'',who,file:'',unit:'次',freq:'monthly',rules:['float'],date:iso(m,d,year),day:10,overrides:{},tentative:false}}
 export function validate(j:Job){
- if(!j||typeof j!=='object'||!personOrder.includes(j.who)||!['次','期'].includes(j.unit)||!Object.hasOwn(options,j.freq))return false;
+ if(!j||typeof j!=='object'||!ownerOptions.includes(j.who)||!['次','期'].includes(j.unit)||!Object.hasOwn(options,j.freq))return false;
  if(![j.title,j.body,j.file,j.id,j.date].every(x=>typeof x==='string')||!j.title.trim()||j.title.length>70||j.body.length>500||j.file.length>120||j.id.length>80||j.date.length>10)return false;
  if(!Number.isInteger(j.rev)||j.rev<0||typeof j.tentative!=='boolean'||!Number.isInteger(j.day)||j.day<1||j.day>31)return false;
  const y=yearOf(j);
  if(!Number.isInteger(y)||y<2026||y>2036||j.kind&&!Object.hasOwn(kinds,j.kind))return false;
  if((j.freq==='once'||j.freq==='annual')&&!valid(j.date,y))return false;
  if(j.end&&(!valid(j.end,y)||j.end<j.date))return false;
- if(j.owners&&(!Array.isArray(j.owners)||j.owners.some(i=>!personOrder.includes(i))))return false;
- if(j.parts&&(!Array.isArray(j.parts)||j.parts.some(p=>!p||!p.title?.trim()||!p.id||!personOrder.includes(p.who)||p.date&&!valid(p.date,y)||p.end&&(!valid(p.end,y)||p.end<p.date))))return false;
+ if(j.owners&&(!Array.isArray(j.owners)||j.owners.some(i=>!ownerOptions.includes(i))||
+   (j.owners.length>0&&(!j.owners.includes(j.who)||(j.owners.includes(UNASSIGNED)&&j.owners.length>1)))))return false;
+ if(j.parts&&(!Array.isArray(j.parts)||j.parts.some(p=>!p||!p.title?.trim()||!p.id||!ownerOptions.includes(p.who)||p.date&&!valid(p.date,y)||p.end&&(!valid(p.end,y)||p.end<p.date))))return false;
  if(j.url&&!/^https?:\/\//i.test(j.url))return false;
  if([j.startTime,j.endTime,j.url,j.place].some(v=>v!==undefined&&(typeof v!=='string'||v.length>2048)))return false;
  for(const d of [j.moves,j.exceptions])if(d)for(const [key,row] of Object.entries(d)){

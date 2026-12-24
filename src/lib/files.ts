@@ -1,6 +1,6 @@
 import {detach} from './live';
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate';
-import {type Job,type Kind,people,personOrder,ownerIds,kindOf,kinds,blank,validate,timing,origin} from './plan';
+import {type Job,type Kind,ownerName,UNASSIGNED,personOrder,kindOf,kinds,blank,validate,timing,origin} from './plan';
 
 type Item={job:Job;warning?:string};
 const aliases={
@@ -60,9 +60,10 @@ function hm(s:string){
 const missing=(s:string)=>!s||/^(待定|日期待定|时间待定|待排期|未定|待安排|暂无|暂未确定|待确认|[-—/]+)$/.test(s);
 function names(s:string,w:string[]){
  const source=s.trim();
+ if(source==='待分配')return [UNASSIGNED];
  if(/^(全体|全部|全员|所有人|全体人员|全体成员|全体员工)$/.test(source))return [...personOrder];
- const found=personOrder.filter(n=>people[n]&&source.includes(people[n]));
- const other=found.reduce((t,n)=>t.replaceAll(people[n],''),source).replace(/[\s，、,;；/和及与+|｜&]+/g,'');
+ const found=personOrder.filter(n=>ownerName(n)&&source.includes(ownerName(n)));
+ const other=found.reduce((t,n)=>t.replaceAll(ownerName(n),''),source).replace(/[\s，、,;；/和及与+|｜&]+/g,'');
  if(!found.length||other)w.push(other?'无法识别负责人'+other.slice(0,25):'缺少负责人');
  return found;
 }
@@ -227,8 +228,8 @@ function toCells(j:Job,all:Job[],year:number){
  if((schedule.rules as string[]).includes('receipt'))Object.assign(schedule,{rules:['unset'],freq:'unset',date:'',end:''});
  const meta=JSON.stringify({v:1,year,fields:JSON.stringify([time,date,end]),schedule});
  if(meta.length>32767)throw Error('单项排期明细过多，请缩小导出范围。');
- return [j.title,j.body,time,ownerIds(j).map(i=>people[i]).join('、'),kinds[kindOf(j)],date,end,j.file,j.unit,
-  (j.parts||[]).map(p=>[p.title.replace(/[\r\n]/g,' '),people[p.who],p.date,p.end].join('｜')).join('\n'),
+ return [j.title,j.body,time,(j.owners?.length?j.owners:[j.who]).map(i=>ownerName(i)).join('、'),kinds[kindOf(j)],date,end,j.file,j.unit,
+  (j.parts||[]).map(p=>[p.title.replace(/[\r\n]/g,' '),ownerName(p.who),p.date,p.end].join('｜')).join('\n'),
   j.startTime||'',j.endTime||'',j.place||'',j.url||'',meta];
 }
 export function exportSheet(jobs:Job[],all:Job[],year:number):void{
@@ -254,5 +255,3 @@ export function exportSheet(jobs:Job[],all:Job[],year:number):void{
  document.body.appendChild(el);el.click();el.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-
-

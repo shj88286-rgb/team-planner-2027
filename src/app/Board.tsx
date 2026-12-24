@@ -5,7 +5,7 @@ import Calendar from './Calendar';
 
 import {ImportDialog} from './Tools';
 import {exportSheet} from '@/lib/files';
-import {addDays,wd,people,personOrder,ownerIds,color,kinds,kindOf,occurrences,months,yearOf,iso,days,short,today,changeOcc,period,periodLabel,origin,timing,blank,valid,validate,type Job,type Snapshot,type Occ,type Scope,type ViewProps} from '@/lib/plan';
+import {addDays,wd,people,ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,color,kinds,kindOf,occurrences,months,yearOf,iso,days,short,today,changeOcc,period,periodLabel,origin,timing,blank,valid,validate,type Job,type Snapshot,type Occ,type Scope,type ViewProps} from '@/lib/plan';
 import {SyncStatus,SyncNotices,WorkVersion} from './SnapshotView';
 import {AccessError,parseInvite,bestCopy,clearSaved} from '@/lib/edition';
 import {projected,synchronize,readDrafts,type Operation} from '@/lib/sync';
@@ -19,7 +19,9 @@ const sizes={title:'minmax(160px,1.55fr)',body:'minmax(195px,3.2fr)',time:'minma
 type Scale='年'|'季'|'月'|'周';
 const years=Array.from({length:11},(_,i)=>2026+i);
 const dateNow=today();
-const initial=dateNow<'2027-01-01'?'2027-01-04':dateNow>'2036-12-31'?'2036-12-31':dateNow;
+const urlParams=new URLSearchParams(location.search);
+const dateParam=urlParams.get('date')||'';
+const initial=valid(dateParam)?dateParam:dateNow<'2027-01-01'?'2027-01-04':dateNow>'2036-12-31'?'2036-12-31':dateNow;
 
 const labels={...kinds,waiting:'待排期'};
 const typeIcons={routine:Repeat2,project:BriefcaseBusiness,urgent:Clock,meeting:Video,waiting:CalendarClock};
@@ -48,7 +50,7 @@ export default function Board(){
  const [data,setData]=useState<Snapshot|null>(null),[error,err]=useState(''),[busy,setBusy]=useState(false),[toast,notify]=useState('');
 
 
- const [tab,view]=useState(1),[date,go]=useState(initial),[scale,setScale]=useState<Scale>('月');
+ const [tab,view]=useState(urlParams.get("view")==="plan"?0:1),[date,go]=useState(initial),[scale,setScale]=useState<Scale>('月');
  const [picker,pick]=useState(false),[nav,setNav]=useState(false),[finding,find]=useState(false),[fold,collapse]=useState<string[]>([]),[expanded,expand]=useState<string[]>([]);
  const pickRef=useRef<HTMLDivElement>(null),searchRef=useRef<HTMLInputElement>(null);
  const [y,m,d]=date.split('-').map(Number);
@@ -160,7 +162,8 @@ export default function Board(){
  const everyJob=projected(data,itemsPending),jobs=everyJob.filter(j=>yearOf(j)===y);
  people.splice(0,people.length,...data.people);
  const copyTeamLink=async()=>{
-  const link=location.origin+location.pathname+'#'+parseInvite(location.hash);
+  const context=y===2026?'?date='+date+(tab===0?'&view=plan':''):'';
+  const link=location.origin+location.pathname+context+'#'+parseInvite(location.hash);
   try{await navigator.clipboard.writeText(link);notify('已复制链接，拿到链接的人都能编辑')}
   catch{window.prompt('复制协作链接，拿到链接的人都能编辑',link)}
  };
@@ -171,7 +174,7 @@ export default function Board(){
  const [from,to]=windowOf(date,scale);
  const windowed=scale!=='年';
  const qstr=q.trim().toLowerCase();
- const byKindAndText=(j:Job)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...ownerIds(j).map(i=>people[i]),...(j.parts||[]).map(t=>t.title),...timing(j,all)].join(' ').toLowerCase().includes(qstr));
+ const byKindAndText=(j:Job)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...ownerIds(j).map(i=>ownerName(i)),...(j.parts||[]).map(t=>t.title),...timing(j,all)].join(' ').toLowerCase().includes(qstr));
  const matches=(j:Job)=>(p==='all'||ownerIds(j).includes(+p))&&byKindAndText(j);
  const inView=(o:Occ)=>o.start?o.start<=to&&o.end>=from:o.key==='unset'||months.some(a=>iso(a,days(a,y).length,y)>=from&&iso(a,1,y)<=to&&o.key==='p:'+period(origin(o.job,all),a));
  const source=all.map(j=>{
@@ -193,6 +196,7 @@ export default function Board(){
  const list=filtered.map(g=>g.j);
  const events=groups.flatMap(g=>g.validSlots);
  const tally=(i:number)=>source.filter(g=>g.instances.some(o=>byKindAndText(o.job)&&ownerIds(o.job).includes(i))).length;
+ const visibleOwners=p===String(UNASSIGNED)||tally(UNASSIGNED)>0?ownerOptions:personOrder;
  const toggled=(state:string[],key:string)=>state.includes(key)?state.filter(k=>k!==key):[...state,key];
  const resetFilters=()=>{clear();collapse([])};
  const chooseView=(n:number)=>{view(n);if(n===1&&scale==='季')setScale('月');setNav(false);sort(false);pick(false);open(false)};
@@ -265,7 +269,7 @@ export default function Board(){
   const n=j.parts?.length;
   if(c==='title')return <div className="titleLine">{!!n&&<button className="openParts" aria-label="展开分工" aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={()=>edit(j)}>{item.title}{!!n&&<span className="subCount">{n}</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button></div>;
   if(c==='body')return <span className="bodyText" title={item.body}>{item.body||item.place||item.file||'—'}</span>;
-  if(c==='who')return <div className="persons">{ownerIds(item).map(i=><button key={i} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{people[i]}</button>)}</div>;
+  if(c==='who')return <div className="persons">{ownerIds(item).map(i=><button key={i} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{ownerName(i)}</button>)}</div>;
   const [label,detail]=timing(j,all);
   const specific=windowed&&instances.length>0&&instances.length<=3&&j.freq!=='daily';
   const when=specific?instances.map(o=>tip(o.start,o.end)).join('、'):label;
@@ -289,7 +293,7 @@ export default function Board(){
     <div className="number cell" role="cell">{g==='waiting'?'—':<><b>{instances.length}</b> {j.unit}</>}</div>
     {arrange&&<div className="rowMove"><button aria-label="上移事项" onClick={()=>moveRow(j,-1)} disabled={ids[0]===j.id}><ChevronUp size={18}/></button><button aria-label="下移事项" onClick={()=>moveRow(j,1)} disabled={ids[ids.length-1]===j.id}><ChevronDown size={18}/></button></div>}
     </div>
-    {expanded.includes(j.id)&&<div className="subItems">{parts.map(t=><button key={t.id} onClick={()=>edit(j)}><i style={tint(t.who)}/><strong>{t.title}</strong><span>{tip(t.date,t.end)}</span><span>{people[t.who]}</span></button>)}{!parts.length&&<button onClick={()=>edit(j)}>查看全部分工<ArrowUpRight size={14}/></button>}</div>}
+    {expanded.includes(j.id)&&<div className="subItems">{parts.map(t=><button key={t.id} onClick={()=>edit(j)}><i style={tint(t.who)}/><strong>{t.title}</strong><span>{tip(t.date,t.end)}</span><span>{ownerName(t.who)}</span></button>)}{!parts.length&&<button onClick={()=>edit(j)}>查看全部分工<ArrowUpRight size={14}/></button>}</div>}
    </div>)}
   </section>
  })}
@@ -308,7 +312,7 @@ export default function Board(){
   {navLinks}
   <div className="railFilter">
    <section className="people"><header>负责人<button className="railAll" aria-pressed={p==='all'} onClick={()=>selectPerson('all')}>全部</button></header>
-    {personOrder.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{people[i]}<span>{p===String(i)?<Check size={16}/>:tally(i)}</span></button>)}
+    {visibleOwners.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{ownerName(i)}<span>{p===String(i)?<Check size={16}/>:tally(i)}</span></button>)}
    </section>
    <section className="kindFilter"><header>工作类型<button className="railAll" aria-pressed={f==='all'} onClick={()=>chooseKind('all')}>全部</button></header>
    {(Object.keys(kinds) as Array<keyof typeof kinds>).map(k=>{const Icon=typeIcons[k];return <button key={k} onClick={()=>chooseKind(k)} aria-pressed={f===k}><Icon size={16}/>{kinds[k]}{f===k&&<Check size={16}/>}</button>})}
@@ -347,11 +351,11 @@ export default function Board(){
   </header>
   <div className="quickPeople" role="group" aria-label="按负责人筛选">
    <button aria-pressed={p==='all'} onClick={()=>selectPerson('all')}>全部</button>
-   {personOrder.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{people[i]}</button>)}
+   {visibleOwners.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{ownerName(i)}</button>)}
   </div>
   {(finding||changed||y>2027)&&<div className={'filterLine'+(p!=='all'&&!finding&&!q&&f==='all'&&y<=2027?' personOnly':'')}>
    {(finding||q)&&<div className="query"><Search size={16}/><input placeholder="搜索事项、内容或姓名" aria-label="搜索事项" ref={searchRef} value={q} onChange={e=>query(e.target.value)} /><button onClick={()=>{query('');find(false)}} aria-label="关闭搜索"><X size={16}/></button></div>}
-   {p!=='all'&&<button onClick={()=>person('all')}><i style={tint(+p)}/>{people[+p]}<X size={13}/></button>}
+   {p!=='all'&&<button onClick={()=>person('all')}><i style={tint(+p)}/>{ownerName(+p)}<X size={13}/></button>}
    {f!=='all'&&<button onClick={()=>frequency('all')}>{kinds[f as keyof typeof kinds]}<X size={13}/></button>}
    {changed&&<span>{list.length} 项</span>}
    {changed&&<button className="reset" onClick={resetFilters}>清除筛选</button>}

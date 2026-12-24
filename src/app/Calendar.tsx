@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo, type CSSProperties, type PointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, Video, X, Plus, CircleDashed, GripVertical } from 'lucide-react';
-import { type Occ, type ViewProps, addDays, today, short, people, ownerIds, kindOf, color, iso, days, work, extra, holiday, wd, valid, period, delta } from '@/lib/plan';
+import { type Occ, type ViewProps, addDays, today, short, ownerName, ownerIds, kindOf, color, iso, days, work, extra, holiday, wd, valid, period, delta } from '@/lib/plan';
 import './calendar.css';
 
 type Unit = '年'|'月'|'周';
@@ -15,7 +15,7 @@ function dayInfo(s:string) {
 }
 const idFor=(o:Occ)=>o.job.id+'/'+o.key;
 const users=(o:Occ)=>o.part?[o.part.who]:ownerIds(o.job);
-const names=(o:Occ)=>users(o).map(i=>people[i]).join('、');
+const names=(o:Occ)=>users(o).map(i=>ownerName(i)).join('、');
 const title=(o:Occ)=>o.part?.title||o.job.title;
 const tone=(o:Occ)=>color(users(o)[0]);
 const bands=(c:string[],alpha='')=>c.length===1?c[0]+alpha:'linear-gradient(90deg,'+c.map((s,i)=>s+alpha+' '+(100*i/c.length)+'% '+(100*(i+1)/c.length)+'%').join(',')+')';
@@ -134,7 +134,7 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
   {!mobile&&<button aria-label="关闭" onClick={()=>setZoom('')}><X size={18}/></button>}</header>
   <div>{(index.get(s)||[]).map(o=><button key={idFor(o)} data-owner-count={ownerCount(o)} style={paint(o)} title={label(o)} onClick={()=>open(o)}>
    <span><b>{meetings(o)&&<Video size={15}/>}{title(o)}</b><span>{[time(o),o.start!==o.end&&span(o.start,o.end),names(o),o.job.place].filter(Boolean).join(' · ')}</span>
-   {partsOn(o,s).map(t=><span key={t.id} className="cl-task"><i style={{background:color(t.who)}}/>{people[t.who]} · {t.title}</span>)}</span>
+   {partsOn(o,s).map(t=><span key={t.id} className="cl-task"><i style={{background:color(t.who)}}/>{ownerName(t.who)} · {t.title}</span>)}</span>
    <ChevronRight size={16}/>
   </button>)}
   {!index.get(s)?.length&&<p className="cl-clear">{dayInfo(s).rest?'休息日':'暂无安排'}</p>}</div>
