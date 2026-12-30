@@ -99,8 +99,6 @@ dialog.ed-drawer:focus,.ed-surface:focus{outline:0}
 .ed-extra summary::-webkit-details-marker{display:none}
 .ed-extra[open] summary svg,.ed-more button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 .ed-extra .ed-options{margin-top:9px}
-.ed-ck{display:flex;align-items:center;font-size:.92rem;gap:8px;line-height:1.55;cursor:pointer;color:var(--ed-muted)}
-.ed-ck input{appearance:auto;accent-color:var(--ed-accent);width:16px;height:16px;margin:0;padding:0}
 .ed-preview{flex-wrap:wrap;gap:6px 14px;color:var(--ed-muted);font-size:.9rem}
 .ed-preview strong{color:var(--ed-text);font-weight:600}
 .ed-more{display:flex;flex-wrap:wrap;gap:12px 28px}

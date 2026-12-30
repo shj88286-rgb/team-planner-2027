@@ -333,7 +333,7 @@ export default function Board(){
   const specific=windowed&&instances.length>0&&instances.length<=3&&j.freq!=='daily';
   const when=specific?instances.map(o=>tip(o.start,o.end)).join('、'):label;
   const desc=kindOf(item)==='meeting'&&item.startTime?[item.startTime,item.endTime].filter(Boolean).join('–'):specific||j.freq==='daily'?'':detail;
-  return <button className="when" onClick={openItem} aria-label={j.title+'工作时间'}><span>{when}</span>{(desc||j.tentative)&&<span>{desc}{j.tentative?(desc?' · ':'')+'预排':''}</span>}</button>
+  return <button className="when" onClick={openItem} aria-label={j.title+'工作时间'}><span>{when}</span>{desc&&<span>{desc}</span>}</button>
  };
  const grid='30px '+order.cols.map(c=>sizes[c]).join(' ')+' 86px';
  const table=<section className="planTable" role="table" aria-label="工作计划">
@@ -420,7 +420,7 @@ export default function Board(){
    {f!=='all'&&<button onClick={()=>frequency('all')}>{kinds[f as keyof typeof kinds]}<X size={13}/></button>}
    {changed&&<span>{list.length} 项</span>}
    {changed&&<button className="reset" onClick={resetFilters}>清除筛选</button>}
-   {y>2027&&<span>暂按周一至周五预排</span>}
+   {y>2027&&<span>暂按周一至周五安排</span>}
   </div>}
  <SyncNotices online={online} syncing={syncing} items={itemsPending} reasons={reasons} server={data.jobs} blocked={forks.map(g=>g[0].id)} discard={key=>void run({remove:key})} replace={(key,rev)=>void run({replace:key,rev})} busy={busy} retry={retry}/>
  {forks.map(g=><section className="syncNotice" key={g[0].id}><b>同一事项被同时修改，请选择要保留的版本</b>

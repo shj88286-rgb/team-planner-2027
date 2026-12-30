@@ -268,7 +268,6 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
        <button type="button" className="ed-subtle" aria-expanded={specific} onClick={()=>openSpecific(!specific)}>
         {step===1?'按月调整日期':step===3?'按季度调整日期':'按半年调整日期'}<ChevronDown size={16} style={specific?{transform:'rotate(180deg)'}:undefined}/>
        </button>
-       <label className="ed-ck"><input type="checkbox" checked={j.tentative} onChange={e=>update({tentative:e.target.checked})}/>预排</label>
       </div>
       {specific&&<div className="ed-periods">{range(12/step).map(periodInput)}</div>}
      </>}

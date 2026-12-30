@@ -37,7 +37,7 @@ export function WorkVersion({label,job,all}:{label:string;job:Job;all:Job[]}) {
   return <section className="workVersion">
     <span>{label}</span>
     <strong>{job.title}</strong>
-    <div>{ownerIds(job).map(i=>ownerName(i)).join('、')} · {timing(job,all).filter(Boolean).join(' · ')}{job.tentative?' · 预排':''}</div>
+      <div>{ownerIds(job).map(i=>ownerName(i)).join('、')} · {timing(job,all).filter(Boolean).join(' · ')}</div>
     {dates.length>0 && <div>{dates.join('、')}</div>}
     {job.parts?.map(p=><div key={p.id}>{p.title} · {ownerName(p.who)} · {short(p.date)}</div>)}
     {job.place&&<div>{job.place} {job.startTime} {job.endTime}</div>}
