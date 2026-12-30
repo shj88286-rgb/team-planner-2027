@@ -53,6 +53,8 @@ function content(j: Job): string {
     j.freq,j.rules,j.day,j.date,j.overrides,j.tentative,j.year??2027,j.kind,j.owners,j.end,j.parts,j.startTime,j.endTime,j.url,j.place,j.moves,j.exceptions]);
 }
 
+export function sameJob(a:Job,b:Job){return content(a)===content(b)}
+
 export function prepare(change: Change, server: Job[]): Decision {
   if (!validChanges([change])) return { kind: 'conflict', message: '请核对工作事项、负责人和日期。' };
   const { job, op } = change;

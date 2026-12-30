@@ -74,6 +74,9 @@ function basePending(j:Job,m:number,jobs:Job[]=[]){
  const v=z.overrides[period(z,m)];
  return v!==undefined?!v:['float','choose','receipt'].includes(z.rules[0]);
 }
+// Pending periods have no actual date. Use their period end for ordering
+// series changes, including older exceptions saved with a p:N key.
+const referenceDate=(j:Job,key:string)=>key.startsWith('p:')?bounds(j,+key.slice(2)).max:key;
 
 export function occurrences(j:Job,all:Job[]=[]):Occ[]{
  const z=origin(j,all),y=yearOf(j);
@@ -88,13 +91,13 @@ export function occurrences(j:Job,all:Job[]=[]):Occ[]{
   if((m-1)%span(j)===0&&basePending(j,m,all))base.push({job:j,start:'',end:'',key:'p:'+period(j,m)});
  }
  if(!j.moves&&!j.exceptions)return base;
- const edits=Object.entries(j.exceptions||{}).sort(([a],[b])=>a.localeCompare(b));
+ const edits=Object.entries(j.exceptions||{}).map(([key,v])=>[referenceDate(z,key),v] as const).sort(([a],[b])=>a.localeCompare(b));
  const out:Occ[]=[];
  for(const o of base){
   const patch:Partial<Job>={};
   let start=o.start,end=o.end,skip=false,offset=0,length:number|undefined;
   // Undated periods participate in series edits without acquiring a made-up date.
-  const reference=o.key.startsWith('p:')?bounds(z,+o.key.slice(2)).max:o.key;
+  const reference=referenceDate(z,o.key);
   for(const [key,v] of edits){if(key>reference)continue;
     Object.assign(patch,v.patch);skip=skip||!!v.skip;
     if(v.offset!==undefined)offset=v.offset;
@@ -108,6 +111,31 @@ export function occurrences(j:Job,all:Job[]=[]):Occ[]{
   out.push({...o,job:Object.keys(patch).length?{...j,...patch}:j,start,end});
  }
  return out.sort((a,b)=>a.start.localeCompare(b.start))
+}
+// Keep an occurrence in its original period even after a move across months.
+export function periodOccurrence(j:Job,n:number,planned=occurrences(j)){
+ const {min,max}=bounds(j,n);
+ return planned.find(o=>o.key==='p:'+n||(o.key>=min&&o.key<=max));
+}
+export function changePeriodDate(j:Job,n:number,start:string):Job{
+ const {min,max}=bounds(j,n),o=periodOccurrence(j,n);
+ if(!o)throw Error('该期安排已取消');
+ if(start===o.start)return j;
+ if(start&&(!valid(start,yearOf(j))||start<min||start>max))throw Error('请安排在'+periodLabel(j,n)+'内');
+ if(start&&o.start&&(j.exceptions||j.moves?.[o.key]||j.moves?.[start])){
+   // A date edit must not change the key of an existing exception or
+   // reapply an earlier series shift to the user's chosen date.
+   return changeOcc(j,o,start,addDays(start,delta(o.start,o.end)),'one');
+ }
+ if(start&&!o.start)return changeOcc(j,o,start,start,'one');
+ const overrides={...j.overrides,[n]:start};
+ if(!start&&(j.moves?.[o.key]||j.exceptions)){
+   const moves={...j.moves};
+   delete moves[o.key];
+   moves['p:'+n]={patch:changedFields(j,o.job),length:delta(o.start,o.end)};
+   return {...j,overrides,moves};
+ }
+ return {...j,overrides};
 }
 export function datesFor(j:Job,m:number,jobs:Job[]=[]){return occurrences(j,jobs).filter(o=>o.start&&+o.start.slice(5,7)===m).map(o=>+o.start.slice(8))}
 export function pending(j:Job,m:number,jobs:Job[]=[]){return occurrences(j,jobs).some(o=>!o.start&&(o.key==='unset'||o.key==='p:'+period(origin(j,jobs),m)))}
@@ -160,6 +188,44 @@ export function validate(j:Job){
 }
 
 const modifiable=['who','owners','title','body','kind','unit','file','startTime','endTime','place','url'];
+function changedFields(original:Job,values:Job){
+ const patch:Partial<Job>={};
+ for(const name of modifiable){
+   if(name==='who'||name==='owners')continue;
+   const k=name as keyof Job;
+   if((values[k]??'')!==(original[k]??''))Object.assign(patch,{[name]:values[k]??''});
+ }
+ // Treat a single owner and the optional multi-owner list as one assignment.
+ const old=original.owners?.length?original.owners:[original.who];
+ const ids=values.owners?.length?values.owners:[values.who];
+ const same=JSON.stringify(ids)===JSON.stringify(old);
+ if(values.who!==original.who||!same){
+   const next=same?[values.who]:ids;
+   patch.who=next[0];patch.owners=[...next];
+ }
+ return patch;
+}
+// Remove only superseded fields. Dates, cancellations, and unrelated
+// changes must survive both series-wide and "from here" edits.
+function clearFields(j:Job,fields:Partial<Job>,from=''):Job{
+ const names=Object.keys(fields) as (keyof Job)[];
+ if(!names.length)return j;
+ const clear=(rows:Job['moves'])=>{
+   if(!rows)return rows;
+   const copy={...rows};
+   for(const [key,row] of Object.entries(rows)){
+     if(!row.patch||referenceDate(j,key)<from||!names.some(name=>Object.hasOwn(row.patch!,name)))continue;
+     const patch={...row.patch};
+     for(const name of names)delete patch[name];
+     copy[key]={...row,patch};
+   }
+   return copy;
+ };
+ return {...j,moves:clear(j.moves),exceptions:clear(j.exceptions)};
+}
+export function changeSeriesValues(original:Job,values:Job):Job{
+ return clearFields(values,changedFields(original,values));
+}
 export function changeOcc(job:Job,occ:Occ,start:string,end:string,scope:Scope,del=false,values?:Job):Job{
  const y=yearOf(job);
  if(!del&&(!valid(start,y)||!valid(end,y)||start>end))throw Error('请选择本年度内的有效日期');
@@ -181,44 +247,36 @@ export function changeOcc(job:Job,occ:Occ,start:string,end:string,scope:Scope,de
    if(start<min||start>max)throw Error('请安排在'+periodLabel(job,n)+'内');
    const assigned={...job,overrides:{...job.overrides,[n]:start}};
    if(job.rules.includes('receipt'))return {...job,moves:{...job.moves,[occ.key]:{...job.moves?.[occ.key],start,end}}};
-   if(start===end&&!job.exceptions)return assigned;
-   return {...assigned,moves:{...job.moves,[start]:{...job.moves?.[start],start,end}}};
+   const pendingMove=job.moves?.[occ.key];
+   if(start===end&&!job.exceptions&&!pendingMove)return assigned;
+   const moves={...job.moves};
+   if(pendingMove?.length&&start===end)end=addDays(start,pendingMove.length);
+   if(!valid(end,y))throw Error('请选择本年度内的有效日期');
+   delete moves[occ.key];
+   moves[start]={...moves[start],...(pendingMove?.patch?{patch:pendingMove.patch}:{}),start,end};
+   return {...assigned,moves};
  }
- const patch:Partial<Job>={};
- if(values&&!del){
-   for(const name of modifiable){
-     if(name==='who'||name==='owners')continue;
-     const k=name as keyof Job;
-     if(values[k]!==occ.job[k])Object.assign(patch,{[name]:values[k]??''});
-   }
-   // A one-off change must replace the entire assignment, even when a sole
-   // owner is represented without an owners array in the editor.
-   const old=occ.job.owners?.length?occ.job.owners:[occ.job.who];
-   const ids=values.owners?.length?values.owners:[values.who];
-   if(values.who!==occ.job.who||JSON.stringify(ids)!==JSON.stringify(old)){
-     const next=values.who!==occ.job.who&&JSON.stringify(ids)===JSON.stringify(old)?[values.who]:ids;
-     patch.who=next[0];patch.owners=[...next];
-   }
- }
+ const patch=values&&!del?changedFields(occ.job,values):{};
  const retime=!del&&(occ.start!==start||occ.end!==end);
  if(scope==='one'){
    const v=job.moves?.[occ.key];
    const row=del?{skip:true}:{...v,...(retime?{start,end}:{}),patch:{...v?.patch,...patch}};
    return {...job,moves:{...job.moves,[occ.key]:row}};
  }
- const k=scope==='all'?iso(1,1,y):occ.key;
- const exceptions={...job.exceptions},moves={...job.moves};
+ const k=scope==='all'?iso(1,1,y):referenceDate(job,occ.key);
+ const clean=clearFields(job,patch,k);
+ const exceptions={...clean.exceptions},moves={...clean.moves};
  const anchor=exceptions[k];
  const row:Variation=del?{skip:true}:{...anchor,patch:{...anchor?.patch,...patch}};
- // Keep later explicit assignments, one-off cancellations and date exceptions.
  // Changing only text or ownership must not change any date or duration.
  if(retime){
-   const prev=Object.entries(exceptions).filter(([d,v])=>d<=k&&v.offset!==undefined).sort(([a],[b])=>b.localeCompare(a))[0]?.[1];
+   const prev=Object.entries(exceptions).filter(([d,v])=>referenceDate(job,d)<=k&&v.offset!==undefined).sort(([a],[b])=>referenceDate(job,b).localeCompare(referenceDate(job,a)))[0]?.[1];
    if(offset)row.offset=(prev?.offset||0)+offset;
    const length=delta(start,end),resized=length!==delta(occ.start,occ.end);
    if(resized)row.length=length;
-   for(const [d,v] of Object.entries(exceptions))if(d>k&&offset&&v.offset!==undefined){
-     exceptions[d]={...v,offset:v.offset+offset};
+   for(const [d,v] of Object.entries(exceptions))if(referenceDate(job,d)>k){
+     if(offset&&v.offset!==undefined)exceptions[d]={...v,offset:v.offset+offset};
+     if(resized&&v.length!==undefined)exceptions[d]={...exceptions[d],length};
    }
  }
  // Apply the requested changes to the selected occurrence even if it already

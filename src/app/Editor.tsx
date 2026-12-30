@@ -1,10 +1,9 @@
 'use client';
 import {useState,useRef,useEffect,type ReactNode,type CSSProperties} from 'react';
-import {Check,ChevronDown,Trash2,X,CalendarDays,Plus,Copy,ListTree,CircleAlert,ExternalLink,Video} from 'lucide-react';
-import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,type Job,type Frequency,type Occ,type Part} from '@/lib/plan';
+import {Check,ChevronDown,Trash2,X,CalendarDays,Plus,Copy,ListTree,CircleAlert,ExternalLink,Video,Repeat2,CalendarClock,Files,type LucideIcon} from 'lucide-react';
+import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,changePeriodDate,periodOccurrence,changeSeriesValues,type Job,type Frequency,type Occ,type Part,type Kind,type Scope} from '@/lib/plan';
 import './panels.css';
 
-type Scope='one'|'future'|'all';
 type Props={
   offline?:boolean;deleting?:boolean;job:Job;all:Job[];month:number;day:number;occ?:Occ;
   write:(job:Job,del?:boolean,scope?:Scope)=>void;close:()=>void;busy:boolean;error:string
@@ -31,10 +30,11 @@ export function Select({value,onChange,choices,label,disabled=false}:{value:stri
  return <span className="select"><select aria-label={label} value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}>{Object.entries(choices).map(([key,v])=><option key={key} value={key}>{v}</option>)}</select><ChevronDown size={16}/></span>
 }
 
-const starters:Record<Frequency,string>={daily:'daily',weekly:'1',monthly:'float',quarter:'qend',half:'hend',once:'once',annual:'annual',unset:'unset'};
+const starters:Record<Frequency,string>={daily:'daily',weekly:'1',monthly:'first',quarter:'qend',half:'hend',once:'once',annual:'annual',unset:'unset'};
 const combine=['first','mid','last','other'];
-const scopes={one:'仅本次',future:'本次及以后',all:'全部'};
-const schedules:Record<Frequency,string>={once:'指定日期',unset:'待排期',daily:'每个工作日',weekly:'每周',monthly:'每月',quarter:'每季度',half:'每半年',annual:'每年'};
+export const scopes:Record<Scope,string>={one:'仅本次',future:'从本次起',all:'全部重复安排'};
+const typeIcons:Record<Kind,LucideIcon>={routine:Repeat2,project:CalendarDays,urgent:CalendarClock,meeting:Video};
+const schedules:Record<Frequency,string>={once:'单次安排',unset:'待排期',daily:'每个工作日',weekly:'每周',monthly:'每月',quarter:'每季度',half:'每半年',annual:'每年'};
 const ordinary=(f:Frequency)=>f==='once'||f==='unset';
 const hasDay=(f:Frequency)=>f==='once'||f==='annual';
 const activeOwners=(j:Job)=>j.owners??[j.who];
@@ -65,9 +65,12 @@ function collision(j:Job,all:Job[],planned:Occ[],skip:string){
  return '';
 }
 
-function Segment<T extends string>({choices,value,onChange,label}:{choices:Record<T,string>;value:T;onChange:(v:T)=>void;label:string}){
- return <div className="ed-segments" role="group" aria-label={label} style={{gridTemplateColumns:'repeat('+Object.keys(choices).length+',minmax(0,1fr))'}}>
-  {(Object.keys(choices) as T[]).map(v=><button key={v} type="button" aria-pressed={v===value} onClick={()=>onChange(v)}>{choices[v]}</button>)}
+function Segment<T extends string>({choices,value,onChange,label,icons}:{choices:Record<T,string>;value:T;onChange:(v:T)=>void;label:string;icons?:Record<T,LucideIcon>}){
+ return <div className="ed-segments" role="group" aria-label={label}>
+  {(Object.keys(choices) as T[]).map(v=>{
+   const Icon:LucideIcon|undefined=icons?.[v];
+   return <button key={v} type="button" aria-pressed={v===value} onClick={()=>onChange(v)}>{Icon&&<Icon size={17} aria-hidden/>}{choices[v]}</button>
+  })}
  </div>
 }
 
@@ -84,10 +87,10 @@ function Parts({job,update,min,max}:{job:Job;update:(v:Partial<Job>)=>void;min:s
   }
   update(change);
  };
- return <section className="ed-section">
+ return <section className="ed-parts">
   <div className="ed-titlerow">
-   <b><ListTree size={18}/>工作分工</b>
-   <button type="button" className="ed-subtle" onClick={()=>update({parts:[...parts,{id:crypto.randomUUID(),title:'',who:job.who,date:job.date||'',end:job.end||job.date||''}]})}><Plus size={16}/>添加子任务</button>
+   {!!parts.length&&<b><ListTree size={17}/>工作分工</b>}
+   <button type="button" className="ed-subtle" onClick={()=>update({parts:[...parts,{id:crypto.randomUUID(),title:'',who:job.who,date:job.date||'',end:job.end||job.date||''}]})}><Plus size={17}/>添加子任务</button>
   </div>
   {parts.map((p,i)=><div key={p.id} className="ed-part">
    <div className="ed-part-title">
@@ -110,6 +113,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  const current=canScope&&occ?{...job,...occ.job,id:job.id,rev:job.rev,date:occ.start,end:occ.end}:job;
  const [j,set]=useState<Job>(current),[scope,setScope]=useState<Scope>(canScope?'one':'all'),[confirm,setConfirm]=useState(deleting);
  const [specific,openSpecific]=useState(false),[msg,tell]=useState(''),[changed,mark]=useState(false);
+ const [material,setMaterial]=useState(!!current.file||current.unit!=='次');
  const title=useRef<HTMLInputElement>(null);
  const drafts=useRef<Partial<Record<Frequency,Job>>>({});
  const update=(v:Partial<Job>)=>{set(o=>({...o,...v}));tell('');mark(true)};
@@ -123,26 +127,28 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
   if(value===scope)return;
   if(value==='all'||scope==='all'){
    if(changed&&!window.confirm('切换修改范围会放弃当前未保存的修改，继续吗？'))return;
-   set(value==='all'?job:current);drafts.current={};openSpecific(false);mark(false);
+   const next=value==='all'?job:current;
+   set(next);setMaterial(!!next.file||next.unit!=='次');drafts.current={};openSpecific(false);mark(false);
   }
   setScope(value);tell('');
  };
  function change(key:Frequency,extra:Partial<Job>={}){
   if(key===f){update(extra);return}
-  if(!ordinary(key)&&j.parts?.length){tell('有子任务的事项可以选择指定日期或待排期。');return}
+  if(!ordinary(key)&&j.parts?.length){tell('含子任务的工作请选择“单次安排”或“待排期”。');return}
   drafts.current[f]=j;
   const prev=drafts.current[key],use=hasDay(key),day0=use?(prev?.date||j.date||fallback):'';
-  update({kind,freq:key,rules:prev?.rules||[starters[key]],date:day0,end:hasDay(key)?(prev?.end||day0):'',
-   overrides:prev?.overrides||{},day:prev?.day||10,tentative:prev?.tentative||false,
+  const day=Number((j.date||fallback).slice(-2));
+  update({kind,freq:key,rules:prev?.rules||[starters[key]],date:day0,end:use?(prev?.end||day0):'',
+   overrides:prev?.overrides||{},day:prev?.day||day,tentative:prev?.tentative||false,
    moves:prev?.moves,exceptions:prev?.exceptions,...extra});
   openSpecific(false);
  }
- function changeKind(next:keyof typeof kinds){
+ function changeKind(next:Kind){
   if(kind===next)return;
-  const v:Partial<Job>={kind:next};
-  if(!j.id&&!single&&!j.parts?.length&&next!=='routine'&&f==='monthly'&&k==='float'&&!Object.keys(j.overrides).length){
-   change('once',v);
-  }else update(v);
+  if(!single&&!j.parts?.length){
+   if(next==='routine'&&!j.id&&f==='once')return change('monthly',{kind:next});
+  }
+  update({kind:next});
  }
  function pick(x:string){
   if(j.rules.includes(x)&&j.rules.length===1)return;
@@ -151,12 +157,15 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  }
  function choice(key:string,label?:string){
   const on=j.rules.includes(key);
-  return <button type="button" key={key} className="ed-opt" aria-pressed={on} onClick={()=>pick(key)}>{label||(key==='choose'?'自选日期':key==='float'?'按月指定':modes[key as keyof typeof modes])}</button>
+  return <button type="button" key={key} className="ed-opt" aria-pressed={on} onClick={()=>pick(key)}>{label||(key==='choose'?'自选日期':key==='float'?'逐月排期':modes[key as keyof typeof modes])}</button>
  }
  function periodInput(i:number){
   const bound=bounds(j,i);
-  const value=j.overrides[i]??planned.find(v=>v.start>=bound.min&&v.start<=bound.max)?.start??'';
-  return <label key={i} className="ed-period">{periodLabel(j,i)}<input type="date" className="ed-date" {...bound} value={value} onChange={e=>update({overrides:{...j.overrides,[i]:e.target.value}})}/></label>
+  const item=periodOccurrence(j,i,planned),value=item?.start??'';
+  if(!item)return <div className="ed-period" key={i}>{periodLabel(j,i)}<span>已取消</span></div>;
+  const limits={min:value&&value<bound.min?value:bound.min,max:value>bound.max?value:bound.max};
+  return <label key={i} className="ed-period">{periodLabel(j,i)}<input type="date" className="ed-date" {...limits} value={value}
+   onChange={e=>{try{update(changePeriodDate(j,i,e.target.value))}catch(err){tell((err as Error).message)}}}/></label>
  }
  function duplicate(){
   const base=single?{...j,freq:'once' as const,rules:['once'],overrides:{},moves:undefined,exceptions:undefined}
@@ -182,11 +191,15 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
    if(p.date&&p.end<p.date)return tell('子任务结束日期不能早于开始日期');
    if(f==='once'&&p.date&&(p.date<j.date||p.end>(j.end||j.date)))return tell('请将子任务日期调整到工作时间内');
   }
-  write({...j,title:j.title.trim(),body:j.body.trim(),file:j.file.trim(),parts:parts.length?parts:undefined,
+  if(j.id&&!single&&(job.freq!==f||job.day!==j.day||job.rules.join()!==j.rules.join())&&
+   [job.overrides,job.moves,job.exceptions].some(v=>v&&Object.keys(v).length)&&
+   !window.confirm('更改重复规则会重新排期，原先单独调整的日期和内容可能丢失。继续保存吗？'))return;
+  const result:Job={...j,title:j.title.trim(),body:j.body.trim(),file:j.file.trim(),parts:parts.length?parts:undefined,
    who:ownerList[0],owners:ownerList.length>1?ownerList:undefined,
    date:single||hasDay(f)?j.date:'',end:single||hasDay(f)?j.end||j.date:'',
    startTime:meeting?j.startTime:undefined,endTime:meeting?j.endTime:undefined,
-   place:meeting?j.place?.trim():undefined,url:meeting?j.url?.trim():undefined},false,scope);
+   place:meeting?j.place?.trim():undefined,url:meeting?j.url?.trim():undefined};
+  write(scope==='all'&&job.id&&job.id===result.id?changeSeriesValues(job,result):result,false,scope);
  }
 
  const toggleOwner=(n:number)=>{
@@ -195,49 +208,59 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  };
  const dated=planned.filter(x=>x.start);
  const activeScope=!!j.id&&canScope;
- const scopeControls=activeScope&&<Segment choices={scopes} value={scope} label="修改范围" onChange={selected}/>;
+ const scopeControls=activeScope&&<div className="ed-block ed-scope">
+  <div className="ed-titlerow">
+   <span className="ed-label">{confirm?'删除范围':'修改范围'}</span>
+   <span className="ed-occ"><Repeat2 size={16}/>{schedules[job.freq]} · {short(occ!.start)}</span>
+  </div>
+  <Segment choices={scopes} value={scope} label={confirm?'删除范围':'修改范围'} onChange={selected}/>
+ </div>;
  const peopleTitle=meeting?'参会人员':'负责人';
- return <Panel heading={confirm?'删除事项':!j.id?'新增事项':'编辑事项'} close={close}
-   tools={!!j.id&&!confirm&&<button type="button" className="ed-subtle" disabled={busy} onClick={duplicate}><Copy size={15}/>复制事项</button>}>
-  <form className="ed-form" onSubmit={e=>{e.preventDefault();submit()}}>
-   <fieldset className="ed-fields" disabled={busy||confirm}>
+ const canSplit=!single&&ordinary(f);
+ const hasParts=!!j.parts?.length;
+ const dateLabel=single?'本次日期':'日期与重复';
+ const scheduleChoices=hasParts?{once:schedules.once,unset:schedules.unset}:schedules;
+ const showMaterials=!meeting||!!j.file||j.unit!=='次';
+ const toggleAll=()=>{
+  const ids=ownerList.length===personOrder.length?[]:j.who===UNASSIGNED?[...personOrder]:[j.who,...personOrder.filter(k=>k!==j.who)];
+  update({owners:ids,who:ids[0]??j.who});
+ };
+ return <Panel heading={confirm?'删除工作':!j.id?'添加工作':'编辑工作'} close={close}
+   tools={!!j.id&&!confirm&&<button type="button" className="ed-subtle" disabled={busy} onClick={duplicate}><Copy size={16}/>复制工作</button>}>
+  <form className="ed-form editor" onSubmit={e=>{e.preventDefault();submit()}}>
+   {confirm?<fieldset className="ed-fields ed-confirm" disabled={busy}>
+    <p>{job.rev===0?'移除本机新增的':'从团队计划中删除'}「{single?current.title:job.title}」？</p>
+    {scopeControls}
+    {job.id==='seed0'&&scope==='all'&&all.some(v=>v.id==='seed1'&&v.rules.includes('receipt'))&&<div className="ed-info">关联的核对事项将保留原有时间安排。</div>}
+   </fieldset>:<fieldset className="ed-fields" disabled={busy}>
     {offline&&<div className="ed-info">暂未连接，修改将保存在本机。</div>}
-    {!confirm&&scopeControls}
-    <Segment choices={kinds} value={kind} label="工作类型" onChange={changeKind}/>
-    <label className="ed-field">{meeting?'会议名称':'工作事项'}<input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70} onChange={e=>update({title:e.target.value})}/></label>
-    <label className="ed-field">{meeting?'会议安排':'工作内容'}<textarea rows={Math.min(6,Math.max(2,j.body.split("\n").length+Math.floor(j.body.length/48)))} maxLength={500} placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/></label>
-    <div className="ed-block" role="group" aria-label={peopleTitle}>
-     <div className="ed-titlerow"><span className="ed-label">{peopleTitle}</span>
-      <div className="ed-assign">
-       <button type="button" className="ed-subtle ed-unassigned" aria-pressed={ownerList.includes(UNASSIGNED)} onClick={()=>update({who:UNASSIGNED,owners:undefined})}>{ownerList.includes(UNASSIGNED)&&<Check size={14}/>}待分配</button>
-       <button type="button" className="ed-subtle" onClick={()=>{const ids=ownerList.length===personOrder.length?[]:j.who===UNASSIGNED?[...personOrder]:[j.who,...personOrder.filter(k=>k!==j.who)];update({owners:ids,who:ids[0]??j.who})}}>{ownerList.length===personOrder.length?'取消全选':'全选'}</button>
-      </div>
-     </div>
-     <div className="ed-options">{personOrder.map(n=>{
-      const tone=color(n),on=ownerList.includes(n);
-      return <button className="ed-opt ed-member" type="button" key={n} aria-pressed={on} onClick={()=>toggleOwner(n)}
-        style={{'--tone':tone,'--stripe':tone,'--fill':tone+'10'} as CSSProperties}>
-        {on?<Check size={15}/>:<i/>}{ownerName(n)}
-      </button>
-     })}</div>
+    {scopeControls}
+    <label className="ed-field ed-title">{meeting?'会议名称':'事项名称'}
+     <input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70}
+      onChange={e=>update({title:e.target.value})}/>
+    </label>
+    <div className="ed-block ed-kinds">
+     <span className="ed-label">工作类型</span>
+     <Segment choices={kinds} icons={typeIcons} value={kind} label="工作类型" onChange={changeKind}/>
     </div>
-    <section className="ed-section">
-     <div className="ed-titlerow"><b><CalendarDays size={18}/>{meeting?'会议时间':'工作时间'}</b>
-     {single?<strong>{short(occ!.start)}</strong>:!ordinary(f)&&<strong>全年 {planned.length} {j.unit}</strong>}</div>
-     {!single&&<div className="ed-options" role="group" aria-label="重复频率">{(Object.keys(schedules) as Frequency[]).map(key=>
-      <button className="ed-opt" type="button" key={key} aria-pressed={f===key} onClick={()=>change(key)}>{schedules[key]}</button>)}</div>}
-     {(single||hasDay(f))&&<div className={single||hasDay(f)?'ed-split':'ed-block'}>
-      <label className="ed-field">{single||hasDay(f)?'开始日期':'具体日期'}<input type="date" required min={min} max={max} value={j.date} onChange={e=>{
+
+    <section className="ed-block ed-when" aria-label={dateLabel}>
+     {!single&&<div className="ed-titlerow">
+      <span className="ed-label">{dateLabel}</span>
+      <Select label="重复频率" value={f} choices={scheduleChoices} onChange={v=>change(v as Frequency)}/>
+     </div>}
+     {(single||hasDay(f))&&<div className="ed-split">
+      <label className="ed-field">开始日期<input type="date" required min={min} max={max} value={j.date} onChange={e=>{
        const date=e.target.value;
        update({date,end:!date||!j.end||j.end===j.date||j.end<date?date:j.end,...(single?{}:{moves:undefined,exceptions:undefined})});
       }}/></label>
-      {(single||hasDay(f))&&<label className="ed-field">结束日期<input type="date" min={j.date||min} max={max} value={j.end||j.date} onChange={e=>update({end:e.target.value||j.date})}/></label>}
+      <label className="ed-field">结束日期<input type="date" min={j.date||min} max={max} value={j.end||j.date} onChange={e=>update({end:e.target.value||j.date})}/></label>
      </div>}
-     {!single&&f==='weekly'&&<div className="ed-options ed-five">{options.weekly.map(key=>choice(key,'周'+'一二三四五六日'[+key-1]))}</div>}
+     {!single&&f==='weekly'&&<div className="ed-options ed-five" role="group" aria-label="每周安排">{options.weekly.map(key=>choice(key,'周'+'一二三四五六日'[+key-1]))}</div>}
      {!single&&f==='monthly'&&<>
-      <div className="ed-options ed-five">{[...combine,'float'].map(t=>choice(t))}</div>
-      {j.rules.includes('other')&&<label className="ed-field">每月几号<Select label="每月几号" choices={Object.fromEntries(range(31).filter(x=>x!==15||j.day===15).map(x=>[x,x+' 日']))} value={String(j.day)} onChange={key=>update({day:+key,overrides:{},moves:undefined,exceptions:undefined})}/></label>}
-      <details className="ed-extra" open={extraOptions.includes(k)||undefined}><summary>其他安排</summary><div className="ed-options ed-two">{extraOptions.map(t=>choice(t))}</div></details>
+      <div className="ed-options ed-five ed-months" role="group" aria-label="每月安排">{[...combine,'float'].map(t=>choice(t))}</div>
+      {j.rules.includes('other')&&<label className="ed-field ed-rule-day">每月几号<Select label="每月几号" choices={Object.fromEntries(range(31).filter(x=>x!==15||j.day===15).map(x=>[x,x+' 日']))} value={String(j.day)} onChange={key=>update({day:+key,overrides:{},moves:undefined,exceptions:undefined})}/></label>}
+      <details className="ed-extra" open={extraOptions.includes(k)||undefined}><summary>其他安排<ChevronDown size={15}/></summary><div className="ed-options ed-two">{extraOptions.map(t=>choice(t))}</div></details>
      </>}
      {!single&&(f==='quarter'||f==='half')&&<div className="ed-options ed-three">{options[f].map(t=>choice(t))}</div>}
      {!single&&!from&&j.rules.length===1&&(f==='monthly'||f==='quarter'||f==='half')&&<>
@@ -249,7 +272,11 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
       </div>
       {specific&&<div className="ed-periods">{range(12/step).map(periodInput)}</div>}
      </>}
-     {!single&&!ordinary(f)&&f!=='annual'&&<div className="ed-preview" aria-live="polite">{dated.slice(0,3).map(x=><span key={x.key}>{short(x.start)}</span>)}{dated.length>3&&'…'}{planned.length>dated.length&&<em>{planned.length-dated.length} 次待排期</em>}</div>}
+     {!single&&!ordinary(f)&&f!=='annual'&&<div className="ed-preview" aria-live="polite">
+      <strong>全年 {planned.length} {j.unit}</strong>
+      {!!dated.length&&<span>{dated.slice(0,3).map(x=>short(x.start)).join('、')}{dated.length>3?'…':''}</span>}
+      {planned.length>dated.length&&<span>{planned.length-dated.length} 次待排期</span>}
+     </div>}
      {meeting&&<>
       <div className="ed-split">
        <label className="ed-field">开始时间<input type="time" value={j.startTime||''} onChange={e=>update({startTime:e.target.value})}/></label>
@@ -258,28 +285,54 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
       {conflict&&<div className="ed-warning" role="status"><CircleAlert size={17}/>{conflict}</div>}
      </>}
     </section>
-    {meeting&&<section className="ed-section">
-     <div className="ed-titlerow"><b><Video size={18}/>参会方式</b>
+
+    <div className="ed-block" role="group" aria-label={peopleTitle}>
+     <div className="ed-titlerow">
+      <span className="ed-label">{peopleTitle}</span>
+      <div className="ed-assign">
+       <button type="button" className="ed-subtle ed-unassigned" aria-pressed={ownerList.includes(UNASSIGNED)} onClick={()=>update({who:UNASSIGNED,owners:undefined})}>{ownerList.includes(UNASSIGNED)&&<Check size={14}/>}待分配</button>
+       <button type="button" className="ed-subtle" onClick={toggleAll}>{ownerList.length===personOrder.length?'取消全选':'全选'}</button>
+      </div>
+     </div>
+     <div className="ed-options ed-owners">{personOrder.map(n=>{
+      const on=ownerList.includes(n);
+      return <button className="ed-member" type="button" key={n} aria-pressed={on} onClick={()=>toggleOwner(n)}
+        style={{'--stripe':color(n)} as CSSProperties}>
+        <i aria-hidden>{on&&<Check size={12}/>}</i>{ownerName(n)}
+      </button>
+     })}</div>
+    </div>
+    <label className="ed-field">{meeting?'会议安排':'工作内容'}
+     <textarea rows={Math.min(6,Math.max(3,j.body.split("\n").length+Math.floor(j.body.length/48)))} maxLength={500}
+      placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/>
+    </label>
+    {meeting&&<section className="ed-block ed-meeting">
+     <div className="ed-titlerow"><span className="ed-label">参会方式</span>
       {safeLink(j.url)&&<a className="ed-link" target="_blank" rel="noopener noreferrer" href={safeLink(j.url)}><ExternalLink size={16}/>进入会议</a>}
      </div>
-     <label className="ed-field">会议地点<input maxLength={120} value={j.place||''} onChange={e=>update({place:e.target.value})} placeholder="填写会议室或地点"/></label>
-     <label className="ed-field">线上会议链接<input type="url" maxLength={800} autoComplete="off" value={j.url||''} onChange={e=>update({url:e.target.value})} placeholder="https://"/></label>
+     <div className="ed-split">
+      <label className="ed-field">会议地点<input maxLength={120} value={j.place||''} onChange={e=>update({place:e.target.value})} placeholder="会议室或地点"/></label>
+      <label className="ed-field">线上会议链接<input type="url" maxLength={800} autoComplete="off" value={j.url||''} onChange={e=>update({url:e.target.value})} placeholder="https://"/></label>
+     </div>
     </section>}
-    {!single&&ordinary(f)&&<Parts job={j} update={update} min={min} max={max}/>}
-    {(!meeting||j.file)&&<div className="ed-split ed-material">
-     <label className="ed-field">交付材料<input maxLength={120} value={j.file} placeholder="选填" onChange={e=>update({file:e.target.value})}/></label>
-     <label className="ed-field">单位<Select label="单位" choices={{次:'次',期:'期'}} value={j.unit} onChange={x=>update({unit:x as Job['unit']})}/></label>
+    {(canSplit||showMaterials)&&<div className={'ed-more'+(hasParts||material?' is-open':'')}>
+     {canSplit&&<Parts job={j} update={update} min={min} max={max}/>}
+     {showMaterials&&<div className="ed-block">
+      <button type="button" className="ed-subtle" aria-expanded={material} onClick={()=>setMaterial(!material)}>
+       <Files size={16}/>交付材料与单位<ChevronDown size={15}/>
+      </button>
+      {material&&<div className="ed-split ed-material">
+       <label className="ed-field">交付材料<input maxLength={120} value={j.file} placeholder="填写交付材料" onChange={e=>update({file:e.target.value})}/></label>
+       <label className="ed-field">单位<Select label="单位" choices={{次:'次',期:'期'}} value={j.unit} onChange={x=>update({unit:x as Job['unit']})}/></label>
+      </div>}
+     </div>}
     </div>}
-   </fieldset>
+   </fieldset>}
    <footer className="ed-foot">
     {(msg||error)&&<div className="ed-error" role="alert">{msg||error}</div>}
-    {confirm?<div className="ed-confirm">
-     <p>{job.rev===0?'移除本机新增的':'从团队计划中删除'}「{job.title}」？{job.id==='seed0'&&scope==='all'&&all.some(v=>v.id==='seed1'&&v.rules.includes('receipt'))&&<small>关联的核对事项将保留原有时间安排。</small>}</p>
-     {scopeControls}
-     <div className="ed-inline">
-      <button type="button" className="ed-cancel" disabled={busy} onClick={()=>setConfirm(false)}>返回</button>
-      <button type="button" className="ed-danger" disabled={busy} onClick={()=>write(job,true,scope)}>{busy?'删除中…':'确认删除'}</button>
-     </div>
+    {confirm?<div className="ed-inline">
+     <button type="button" className="ed-cancel" disabled={busy} onClick={()=>setConfirm(false)}>返回</button>
+     <button type="button" className="ed-danger" disabled={busy} onClick={()=>write(job,true,scope)}>{busy?'删除中…':'确认删除'}</button>
     </div>:<>
      {!!j.id&&<button type="button" className="ed-remove" disabled={busy} onClick={()=>{tell('');setConfirm(true)}}><Trash2 size={16}/>删除</button>}
      <button type="button" className="ed-cancel" disabled={busy} onClick={close}>取消</button>
