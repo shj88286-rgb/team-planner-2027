@@ -100,4 +100,11 @@ dialog.ed-drawer:has(.moveDialog){position:fixed;inset:0;margin:auto;width:min(4
 .moveDialog button:first-of-type{background:#eef5ff;color:#124f99;border-color:#c3d9f4;font-weight:650}
 .moveDialog button:hover{color:var(--blue);border-color:#93b5dc;background:var(--soft)}
 .imp-body [role=alert],.moveDialog [role=alert]{color:#b63836;margin:12px 0}
+.gate .restoreLink{gap:15px;grid-template-columns:minmax(0,1fr)}
+.restoreLink>input{width:100%;min-width:0;background:#fff}
+.restoreLink .deviceChoice{display:flex;align-items:center;gap:8px;font-size:14px;color:#405872;cursor:pointer;text-align:left}
+.restoreLink .deviceChoice input{margin:0;height:17px;width:17px;accent-color:var(--blue)}
+.restoreLink .primary{justify-content:center;height:44px}
+.restoreLink [role=alert]{color:#a32926;font-size:14px}
+.barTop .popover{max-height:calc(100dvh - 150px);overflow:auto}
 .fileZone{gap:10px;justify-content:center;margin-bottom:18px;min-height:94px;border:1px dashed #9bb9d9;border-radius:10px;background:var(--soft);color:var(--blue);cursor:pointer}.fileZone input{position:absolute;opacity:0;width:1px;height:1px}.imp-foot{padding:16px 24px;justify-content:flex-end;gap:24px;border-top:1px solid var(--line)}.imp-item,.imp-all{padding:14px 0;display:flex;gap:10px;border-bottom:1px solid var(--line);cursor:pointer}.imp-all span{margin-left:auto;color:var(--muted);font-size:14px}.imp-item input,.imp-all input{accent-color:var(--blue);min-width:16px;width:16px;height:16px;flex-shrink:0}.imp-item div div,.imp-item p{font-size:14px;color:var(--muted);overflow-wrap:anywhere}.imp-item p{margin-top:5px;color:#344d6c}.imp-item.flagged{cursor:default;color:var(--muted)}.flagged div div{color:#9a6020}

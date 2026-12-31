@@ -10,6 +10,8 @@ import {exportSheet} from '@/lib/files';
 import {addDays,wd,people,ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,color,kinds,kindOf,occurrences,months,yearOf,iso,days,short,today,changeOcc,period,periodLabel,origin,timing,blank,valid,validate,type Job,type Snapshot,type Occ,type Scope,type ViewProps} from '@/lib/plan';
 import {SyncStatus,SyncNotices,WorkVersion} from './SnapshotView';
 import {AccessError,parseInvite,bestCopy,clearSaved} from '@/lib/edition';
+import {saveDevice,forgetDevice} from './trusted';
+import {MonitorCheck,LogOut} from 'lucide-react';
 import {projected,synchronize,readDrafts,type Operation} from '@/lib/sync';
 import {sameJob,type Change} from '@/lib/pending';
 import type {Head} from '@/lib/live';
@@ -21,7 +23,7 @@ const sizes={title:'minmax(160px,1.55fr)',body:'minmax(195px,3.2fr)',time:'minma
 type Scale='年'|'季'|'月'|'周';
 const years=Array.from({length:11},(_,i)=>2026+i);
 const dateNow=today();
-const urlParams=new URLSearchParams(location.search);
+const urlParams=new URLSearchParams(location.search||(!location.hash&&history.state?.planView)||'');
 const dateParam=urlParams.get('date')||'';
 const initial=valid(dateParam)?dateParam:dateNow<'2026-01-01'?'2026-01-01':dateNow>'2036-12-31'?'2036-12-31':dateNow;
 const views={year:'年',quarter:'季',month:'月',week:'周'} as const;
@@ -71,7 +73,7 @@ function move<T>(arr:T[],from:number,to:number){
  copy.splice(to,0,...copy.splice(from,1));return copy;
 }
 const explain=(e:unknown)=>e instanceof Error&&/[一-龥]/.test(e.message)?e.message:'连接暂时中断，请稍后重试。';
-export default function Board(){
+export default function Board({saved=''}:{saved?:string}={}){
  const [docJob,viewDocs]=useState('');
  const [showFiles,openFiles]=useState(false);
  const [data,setData]=useState<Snapshot|null>(null),[error,err]=useState(''),[busy,setBusy]=useState(false),[toast,setToast]=useState('');
@@ -90,8 +92,9 @@ export default function Board(){
  const [p,person]=useState('all'),[f,frequency]=useState('all'),[q,query]=useState('');
  const [panel,show]=useState<Job|null>(null),[order,setOrder]=useState<Order>({cols:standard,rows:[]}),[pop,open]=useState(false);
  const [mark,setMark]=useState(''),drag=useRef<{type:'col'|'row';id:string}|null>(null),popover=useRef<HTMLDivElement>(null);
- const link=parseInvite(location.hash);
- const [invalid,setInvalid]=useState(false);
+ const [link,access]=useState(()=>location.hash?parseInvite(location.hash):saved);
+ const [trusted,trust]=useState(!!saved&&saved===link);
+ const [invalid,setInvalid]=useState(''),[checking,check]=useState(false);
  const [online,setOnline]=useState(false),[syncing,setSyncing]=useState(true),[deleting,setDeleting]=useState(false);
  const [itemsPending,queue]=useState<Change[]>([]),[reasons,reason]=useState<Record<string,string>>({});
  const [forks,setForks]=useState<Head[][]>([]);
@@ -99,7 +102,7 @@ export default function Board(){
  const selected=useRef('');
  const run=useCallback(async(action?:Operation,manual=false)=>{
   if(locked.current||(!action&&reloading.current))return;
-  if(!link){err('请粘贴小组分享的完整协作链接。');setSyncing(false);return}
+  if(!link){err('首次使用，请粘贴原协作链接');setSyncing(false);return}
   const n=++serial.current;
   if(action){locked.current=true;setBusy(true);err('')}
   reloading.current=true;
@@ -155,9 +158,11 @@ export default function Board(){
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>notify(''),undo?8500:3200);return()=>clearTimeout(t)},[toast,undo,notify]);
  useEffect(()=>{
   if(!data)return;
-  const next=pagePath(tab,date,scale)+location.hash;
-  if(next!==location.pathname+location.search+location.hash)history.replaceState(null,'',next);
- },[!!data,tab,date,scale]);
+  const page=pagePath(tab,date,scale);
+  if(trusted||!location.hash){
+   history.replaceState({planView:page.slice(location.pathname.length)},'',location.pathname);
+  }else if(page!==location.pathname+location.search)history.replaceState(null,'',page+location.hash);
+ },[!!data,tab,date,scale,trusted]);
  useEffect(()=>{
   const onLinkChanged=()=>location.reload();
   window.addEventListener('hashchange',onLinkChanged);
@@ -183,24 +188,48 @@ export default function Board(){
  if(!data)return <main className="gate"><div>
   <img src="./favicon.svg" width="46" height="46" alt=""/>
   <h1>工作计划管理</h1><p role="status">{error||'正在载入工作计划…'}</p>
-  {error&&<form className="restoreLink" onSubmit={e=>{
+  {error&&<form className="restoreLink" onSubmit={async e=>{
    e.preventDefault();
-   const route=parseInvite(String(new FormData(e.currentTarget).get('invite')||''));
-   if(!route){setInvalid(true);return}
-   history.replaceState(null,'',location.pathname+'#'+route);location.reload();
+   if(checking)return;
+   const form=new FormData(e.currentTarget);
+   const route=parseInvite(String(form.get('invite')||''));
+   if(!route){setInvalid('链接不完整，请复制原协作链接。');return}
+   check(true);
+   try{
+    if(!await bestCopy(route)){setInvalid('未能验证，请核对原协作链接。');return}
+    const remember=form.has('remember');
+    if(remember)await saveDevice(route);
+    history.replaceState(null,'',location.pathname);
+    trust(remember||saved===route);
+    err('');setSyncing(true);
+    if(link===route)retry();else access(route);
+   }catch{setInvalid('请取消勾选记住本机后重试。')}
+   finally{check(false)}
   }}>
-  <input type="password" name="invite" autoComplete="off" aria-label="完整协作链接" placeholder="粘贴完整链接，包含 # 后的内容" onChange={()=>setInvalid(false)}/>
-  <button className="primary" type="submit">打开计划</button>
-  {invalid&&<span role="alert">链接不完整，请让同事重新复制协作链接。</span>}
+  <input type="password" name="invite" autoComplete="off" aria-label="完整协作链接" placeholder="粘贴完整协作链接" disabled={checking} onChange={()=>setInvalid('')}/>
+  <label className="deviceChoice"><input type="checkbox" name="remember" disabled={checking}/>记住本机（仅限个人设备）</label>
+  <button className="primary" disabled={checking} type="submit">{checking?'正在验证…':'打开计划'}</button>
+  {invalid&&<span role="alert">{invalid}</span>}
   </form>}
   {error&&link&&<button className="textBtn" onClick={retry}>重新连接</button>}
  </div></main>;
  const everyJob=projected(data,itemsPending),jobs=everyJob.filter(j=>yearOf(j)===y);
  people.splice(0,people.length,...data.people);
- const copyTeamLink=async()=>{
-  const link=location.origin+pagePath(tab,date,scale)+'#'+parseInvite(location.hash);
-  try{await navigator.clipboard.writeText(link);notify('已复制链接，拿到链接的人都能编辑')}
-  catch{window.prompt('复制协作链接，拿到链接的人都能编辑',link)}
+ const copyTeamLink=async(short=false)=>{
+  const address=location.origin+(short?location.pathname:pagePath(tab,date,scale)+'#'+link);
+  const notice=short?'新设备首次使用需验证原协作链接':'拿到协作链接的人都能编辑';
+  try{await navigator.clipboard.writeText(address);notify('已复制，'+notice)}
+  catch{window.prompt(notice,address)}
+ };
+ const toggleDevice=async()=>{
+  open(false);
+  if(trusted){
+   if(!confirm('取消记住并退出？下次需重新粘贴原协作链接。'))return;
+   try{await forgetDevice();location.replace(location.pathname)}catch{notify('未能取消记住，请重试')}
+  }else{
+   if(!confirm('仅限个人设备。使用此浏览器的人均可查看和编辑计划，确定记住本机？'))return;
+   try{await saveDevice(link);trust(true);notify('已记住本机，可收藏当前短网址')}catch{notify('浏览器未能保存，请继续使用原协作链接')}
+  }
  };
  const ids=Array.from(new Set([...order.rows,...jobs.map(j=>j.id)])).filter(i=>jobs.some(j=>j.id===i));
  const all=ids.map(i=>jobs.find(j=>j.id===i)!);
@@ -407,7 +436,7 @@ export default function Board(){
  const controls=<div className="cl-switch" role="group" aria-label="时间范围">
  {(tab?['年','月','周']:['年','季','月','周']).map(u=><button key={u} aria-pressed={scale===u} onClick={()=>{setScale(u as Scale);collapse([])}}>{u}</button>)}
  </div>;
- const account=<div className="account"><SyncStatus online={online} syncing={syncing||busy} count={itemsPending.length+forks.length} retry={retry}/><button className="teamLink" onClick={copyTeamLink} aria-label="复制协作链接" title="复制协作链接，拿到链接的人都能编辑"><Link2 size={18}/></button></div>;
+ const account=<div className="account"><SyncStatus online={online} syncing={syncing||busy} count={itemsPending.length+forks.length} retry={retry}/><button className="teamLink" onClick={()=>void copyTeamLink()} aria-label="复制协作链接" title="复制协作链接，拿到链接的人都能编辑"><Link2 size={18}/></button></div>;
  return <>
  <div className={'desk'+(wide?' wide':'')}>
  {nav&&<button className="railMask" aria-label="关闭侧栏" onClick={()=>setNav(false)}/>}
@@ -456,6 +485,8 @@ export default function Board(){
    <button onClick={()=>{open(false);try{exportSheet(list,all,y)}catch{notify('未能导出，请重试')}}} disabled={!list.length}><Download/>导出当前计划</button>
    {y>2026&&<button onClick={()=>{open(false);err('');importing('year')}}><Copy/>沿用上年计划</button>}
    <button className="insideMobile" onClick={()=>{open(false);void copyTeamLink()}}><Link2/>复制协作链接</button>
+   <button onClick={()=>{open(false);void copyTeamLink(true)}}><Link2/>复制短网址</button>
+   <button disabled={busy} onClick={()=>void toggleDevice()}>{trusted?<><LogOut/>取消记住并退出</>:<><MonitorCheck/>记住本机</>}</button>
    {tab===0&&<><hr/><button onClick={()=>{open(false);sort(!arrange)}}><ArrowDownUp/>调整排列</button><button onClick={()=>{open(false);setLayout({cols:standard,rows:[]})}}><RotateCcw/>恢复默认排序</button></>}
   </div>}
  </div>
