@@ -68,8 +68,8 @@ function pack(list:Occ[],first:string,last:string) {
   return {item,start,end,row};
  });
 }
-type CalendarProps=ViewProps & {hasFiles?:(o:Occ)=>boolean;unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void;traySlot?:HTMLElement|null};
-export default function Calendar({hasFiles,jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset,traySlot}:CalendarProps) {
+type CalendarProps=ViewProps & {onFiles?:(o:Occ)=>void;hasFiles?:(o:Occ)=>boolean;unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void;traySlot?:HTMLElement|null};
+export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset,traySlot}:CalendarProps) {
  const [tray,setTray]=useState(false);
  const [compact,setCompact]=useState(()=>typeof window!=='undefined'&&window.matchMedia(compactScreen).matches);
  const [zoom,setZoom]=useState(''),[pick,setPick]=useState(''), [preview,setPreview]=useState<Preview|null>(null);
@@ -233,7 +233,9 @@ export default function Calendar({hasFiles,jobs,events,date,onDate,onEdit,onMove
     const left=o.start<week,right=o.end>end,wide=j>i;
     return <button key={idFor(o)} aria-label={label(o)} title={label(o)} className={'cl-bar'+(left?' cl-from':'')+(right?' cl-to':'')+(wide?' cl-wide':'')+(kindOf(o.job)==='urgent'?' cl-urgent':'')}
      data-owner-count={ownerCount(o)} style={{...paint(o),gridColumn:(i+1)+' / '+(j+2),gridRow:row+2}}
-     data-source={preview?.item===o||undefined} onClick={()=>open(o)} onPointerDown={e=>begin(e,o)}>
+     data-source={preview?.item===o||undefined} onClick={e=>{
+      if(onFiles&&(e.target as Element).closest('.localClip')){setZoom('');setPick('');onFiles(o)}else open(o)
+     }} onPointerDown={e=>{if(!(e.target as Element).closest('.localClip'))begin(e,o)}}>
      {!left&&<span className="cl-handle" data-handle="start"/>}
      <span className="cl-subject">{hasFiles?.(o)&&<Paperclip className="localClip" size={13} aria-label="有本机附件"/>}{meetings(o)&&<Video size={14}/>}{time(o)&&<strong>{isWeek||wide?time(o):o.job.startTime}</strong>}<b>{title(o)}</b></span>
      <span className="cl-owners">{names(o)}</span>

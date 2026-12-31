@@ -1,12 +1,15 @@
 import {b64,derive} from '@/lib/edition';
 
-export type FileMeta={id:string;name:string;size:number;jobId:string;slot:string;label:string};
-export type NewFile={file:File;slot:string;label:string};
+export type LocalHandle=FileSystemFileHandle&{
+ queryPermission?:(o:{mode:'read'})=>Promise<PermissionState>;
+ requestPermission?:(o:{mode:'read'})=>Promise<PermissionState>;
+};
+export type FileMeta={id:string;name:string;size:number;jobId:string;slot:string;label:string;linked?:boolean};
+export type NewFile={file:File;slot:string;label:string;handle?:LocalHandle};
 type Entry=FileMeta&{type:string;modified:number};
 type Box={salt:Uint8Array<ArrayBuffer>;iv:Uint8Array<ArrayBuffer>;payload:ArrayBuffer};
 const scope='team-planner-2027/local-files/v1';
 const index='catalog',data='files',head='current';
-const MB=1024*1024;
 const encode=(s:string)=>new TextEncoder().encode(s);
 class VaultError extends Error{}
 
@@ -47,14 +50,14 @@ async function useDB<T>(link:string,fn:(db:IDBDatabase)=>Promise<T>):Promise<T>{
  }catch(e){
   if(e instanceof VaultError)throw e;
   if(e instanceof DOMException&&e.name==='QuotaExceededError')
-   throw new VaultError('浏览器可用空间不足，请先在本机备份并移除不需要的附件。');
+   throw new VaultError('浏览器可用空间不足，无法保存附件关联。');
   throw new VaultError('无法读写本机附件，请检查浏览器存储权限并重试。');
  }finally{db?.close()}
 }
 
-// Reading the catalog never loads file bytes. A download reads only the chosen file.
+// Listing never opens handles or requests permission. Older entries contain a sealed copy.
 function read(db:IDBDatabase,id?:string){
- return new Promise<{catalog?:Box;file?:Box}>((resolve,reject)=>{
+ return new Promise<{catalog?:Box;file?:Box|LocalHandle}>((resolve,reject)=>{
   const tx=db.transaction(id?[index,data]:[index],'readonly');
   const catalog=tx.objectStore(index).get(head);
   const file=id?tx.objectStore(data).get(id):undefined;
@@ -68,11 +71,36 @@ export async function listFiles(link:string):Promise<FileMeta[]>{
   return rows.map(({type,modified,...info})=>info);
  });
 }
+const noPermission='未获读取权限，请允许读取或重新关联该文件。';
+const notFound='原文件可能已移动、更名或删除，请重新关联。';
+export async function currentFile(handle:LocalHandle):Promise<File>{
+ try{
+  const state=await handle.queryPermission?.({mode:'read'});
+  if(state!=='granted'&&handle.requestPermission){
+   if(await handle.requestPermission({mode:'read'})!=='granted')throw new VaultError(noPermission);
+  }else if(state==='denied')throw new VaultError(noPermission);
+  return await handle.getFile();
+ }catch(e){
+  if(e instanceof VaultError)throw e;
+  if(e instanceof DOMException){
+   if(['NotAllowedError','SecurityError','AbortError'].includes(e.name))throw new VaultError(noPermission);
+   if(['NotFoundError','TypeMismatchError'].includes(e.name))throw new VaultError(notFound);
+  }
+  throw new VaultError('无法读取原文件，请检查文件是否可用或重新关联。');
+ }
+}
 export async function getFile(link:string,meta:FileMeta):Promise<File>{
  return useDB(link,async db=>{
   const {catalog,file}=await read(db,meta.id);
   const item=(await openCatalog(link,catalog)).find(i=>i.id===meta.id&&i.jobId===meta.jobId);
-  if(!file||!item)throw new VaultError('这份本机附件已移除，请刷新后查看。');
+  if(!item)throw new VaultError('这份本机附件已移除，请刷新后查看。');
+  if(item.linked){
+   if(!file||!('getFile' in file))throw new VaultError(notFound);
+   const latest=await currentFile(file);
+   if(latest.name!==item.name)throw new VaultError(notFound);
+   return latest;
+  }
+  if(!file||!('payload' in file))throw new VaultError('找不到此前保存的本机附件。');
   const content=await unseal(link,item.id,file);
   return new File([content],item.name,{type:item.type,lastModified:item.modified});
  });
@@ -80,7 +108,7 @@ export async function getFile(link:string,meta:FileMeta):Promise<File>{
 
 // Encrypt outside the transaction. Compare the catalog's random salt inside the
 // same write transaction as every file mutation, so two tabs cannot lose edits.
-function replace(db:IDBDatabase,expected:Box|undefined,next:Box,added:Map<string,Box>,removed:Set<string>){
+function replace(db:IDBDatabase,expected:Box|undefined,next:Box,added:Map<string,LocalHandle>,removed:Set<string>){
  return new Promise<boolean>((resolve,reject)=>{
   const tx=db.transaction([index,data],'readwrite');
   const ledger=tx.objectStore(index),files=tx.objectStore(data);
@@ -92,7 +120,7 @@ function replace(db:IDBDatabase,expected:Box|undefined,next:Box,added:Map<string
    const current:Box|undefined=req.result;
    if((current&&b64(current.salt))!==(expected&&b64(expected.salt)))return;
    removed.forEach(id=>files.delete(id));
-   added.forEach((box,id)=>files.add(box,id));
+   added.forEach((handle,id)=>files.add(handle,id));
    ledger.put(next,head);
    updated=true;
   };
@@ -102,14 +130,14 @@ function replace(db:IDBDatabase,expected:Box|undefined,next:Box,added:Map<string
 export async function commitFiles(link:string,jobId:string,added:NewFile[],removed:FileMeta[]):Promise<void>{
  if(!added.length&&!removed.length)return;
  if(!jobId||removed.some(m=>m.jobId!==jobId))throw new VaultError('请核对附件所属的工作事项。');
- for(const {file} of added){
-  if(!file.name.trim()||!file.size)throw new VaultError('请选择有内容的文件。');
-  if(file.size>20*MB)throw new VaultError('单个附件不能超过 20 MB。');
- }
- const remove=new Set(removed.map(m=>m.id)),boxes=new Map<string,Box>();
- const entries=added.map(({file,slot,label})=>({
-  id:crypto.randomUUID(),jobId,slot,label,name:file.name,size:file.size,type:file.type,modified:file.lastModified
- }));
+ const remove=new Set(removed.map(m=>m.id)),handles=new Map<string,LocalHandle>();
+ const entries=added.map(({file,slot,label,handle})=>{
+  if(!handle||handle.kind!=='file'||typeof handle.getFile!=='function'||handle.name!==file.name)
+   throw new VaultError('请通过本机文件选择器重新关联文件。');
+  const id=crypto.randomUUID();
+  handles.set(id,handle);
+  return {id,jobId,slot,label,linked:true,name:file.name,size:file.size,type:file.type,modified:file.lastModified};
+ });
  await useDB(link,async db=>{
   for(let attempt=0;attempt<5;attempt++){
    const {catalog}=await read(db);
@@ -117,13 +145,8 @@ export async function commitFiles(link:string,jobId:string,added:NewFile[],remov
    if(rows.filter(m=>m.jobId===jobId&&remove.has(m.id)).length!==remove.size)
     throw new VaultError('本机附件已变化，请重新打开该事项。');
    const next=[...rows.filter(m=>!remove.has(m.id)),...entries];
-   if(next.filter(m=>m.jobId===jobId).length>10)throw new VaultError('每个事项最多保存 10 个本机附件。');
-   if(next.reduce((n,m)=>n+m.size,0)>256*MB)throw new VaultError('本机附件总量不能超过 256 MB。');
-   for(const [i,{id}] of entries.entries()){
-    if(!boxes.has(id))boxes.set(id,await seal(link,id,await added[i].file.arrayBuffer()));
-   }
    const sealed=await seal(link,head,encode(JSON.stringify(next)).buffer);
-   if(await replace(db,catalog,sealed,boxes,remove))return;
+   if(await replace(db,catalog,sealed,handles,remove))return;
   }
   throw new VaultError('其他页面正在修改本机附件，请稍后重试。');
  });

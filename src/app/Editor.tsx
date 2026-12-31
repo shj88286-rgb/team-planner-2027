@@ -8,7 +8,7 @@ import type {FileMeta} from './localVault';
 
 type Props={
   offline?:boolean;deleting?:boolean;job:Job;all:Job[];month:number;day:number;occ?:Occ;
-  team:string;savedFiles:FileMeta[];fileError:string;
+  focusFiles?:boolean;team:string;savedFiles:FileMeta[];fileError:string;
   write:(job:Job,del?:boolean,scope?:Scope,files?:FileEdits,localOnly?:boolean)=>void;close:()=>void;busy:boolean;error:string
 };
 
@@ -111,7 +111,7 @@ function Parts({job,update,min,max}:{job:Job;update:(v:Partial<Job>)=>void;min:s
  </section>
 }
 
-export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ}:Props){
+export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ}:Props){
  const year=yearOf(job),min=year+'-01-01',max=year+'-12-31',fallback=iso(month,day,year);
  const canScope=!!(job.id&&occ?.start&&!ordinary(job.freq)&&job.freq!=='annual'&&!occ.part);
  const current=canScope&&occ?{...job,...occ.job,id:job.id,rev:job.rev,date:occ.start,end:occ.end}:job;
@@ -121,6 +121,8 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
  const hasEdits=!!(edits.added.length||edits.removed.length);
  const onlyFiles=!!j.id&&!changed&&hasEdits;
  const [material,setMaterial]=useState(!!current.file||current.unit!=='次');
+ const attachmentBlock=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(!focusFiles)return;const t=requestAnimationFrame(()=>{attachmentBlock.current?.scrollIntoView({block:'center'});attachmentBlock.current?.querySelector('button')?.focus({preventScroll:true})});return()=>cancelAnimationFrame(t)},[focusFiles]);
  const title=useRef<HTMLInputElement>(null);
  const drafts=useRef<Partial<Record<Frequency,Job>>>({});
  const update=(v:Partial<Job>)=>{set(o=>({...o,...v}));tell('');mark(true)};
@@ -237,7 +239,7 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
  const peopleTitle=meeting?'参会人员':'负责人';
  const canSplit=!single&&ordinary(f);
  const hasParts=!!j.parts?.length;
- const dateLabel=single?'本次日期':'日期与重复';
+ const dateLabel=single?'本次日期':'工作时间';
  const scheduleChoices=hasParts?{once:schedules.once,unset:schedules.unset}:schedules;
  const showMaterials=!meeting||!!j.file||j.unit!=='次';
  const toggleAll=()=>{
@@ -250,7 +252,7 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
    {confirm?<fieldset className="ed-fields ed-confirm" disabled={busy}>
     <p>{job.rev===0?'移除本机新增的':'从团队计划中删除'}「{single?current.title:job.title}」？</p>
     {scopeControls}
-    {scope==='all'&&savedFiles.length>0&&<p>本机的 {savedFiles.length} 个附件也会一并删除。</p>}
+    {scope==='all'&&savedFiles.length>0&&<p>将解除附件关联，电脑上的原文件会保留。{savedFiles.some(m=>!m.linked)&&'浏览器里原有的附件副本会一并移除。'}</p>}
     {job.id==='seed0'&&scope==='all'&&all.some(v=>v.id==='seed1'&&v.rules.includes('receipt'))&&<div className="ed-info">关联的核对事项将保留原有时间安排。</div>}
    </fieldset>:<fieldset className="ed-fields" disabled={busy}>
     {offline&&<div className="ed-info">暂未连接，修改将保存在本机。</div>}
@@ -259,7 +261,10 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
      <input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70}
       onChange={e=>update({title:e.target.value})}/>
     </label>
-    <TaskFiles team={team} occ={canScope?occ:undefined} scope={scope} saved={j.id?savedFiles:[]} edits={edits} setEdits={setEdits} unavailable={fileError}/>
+    <label className="ed-field">{meeting?'会议安排':'工作内容'}
+     <textarea rows={Math.min(6,Math.max(2,j.body.split("\n").length+Math.floor(j.body.length/48)))} maxLength={500}
+      placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/>
+    </label>
     <div className="ed-block ed-kinds">
      <span className="ed-label">工作类型</span>
      <Segment choices={kinds} icons={typeIcons} value={kind} label="工作类型" onChange={changeKind}/>
@@ -284,14 +289,14 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
      {!single&&f==='weekly'&&<div className="ed-options ed-five" role="group" aria-label="每周安排">{options.weekly.map(key=>choice(key,'周'+'一二三四五六日'[+key-1]))}</div>}
      {!single&&f==='monthly'&&<>
       <div className="ed-options ed-five ed-months" role="group" aria-label="每月安排">{[...combine,'float'].map(t=>choice(t))}</div>
-      {!from&&<details className="ed-extra">
-       <summary>执行月份 · {monthLabel(j.months)}<ChevronDown size={15}/></summary>
-       <div className="ed-options" role="group" aria-label="执行月份">{months.map(m=>
-        <button type="button" className="ed-opt" key={m} aria-pressed={!j.months||j.months.includes(m)} onClick={()=>toggleMonth(m)}>{m}月</button>
-       )}</div>
-      </details>}
       {j.rules.includes('other')&&<label className="ed-field ed-rule-day">每月几号<Select label="每月几号" choices={Object.fromEntries(range(31).filter(x=>x!==15||j.day===15).map(x=>[x,x+' 日']))} value={String(j.day)} onChange={key=>update({day:+key,overrides:{},moves:undefined,exceptions:undefined})}/></label>}
-      <details className="ed-extra" open={extraOptions.includes(k)||undefined}><summary>其他安排<ChevronDown size={15}/></summary><div className="ed-options ed-two">{extraOptions.map(t=>choice(t))}</div></details>
+      <details className="ed-extra ed-dates" open={extraOptions.includes(k)||undefined}>
+       <summary>{j.months?'执行月份 · '+monthLabel(j.months):'执行月份与特殊日期'}<ChevronDown size={15}/></summary>
+       {!from&&<div className="ed-options ed-monthList" role="group" aria-label="执行月份">{months.map(m=>
+        <button type="button" className="ed-opt" key={m} aria-pressed={!j.months||j.months.includes(m)} onClick={()=>toggleMonth(m)}>{m}月</button>
+       )}</div>}
+       <div className="ed-options ed-two">{extraOptions.map(t=>choice(t))}</div>
+      </details>
      </>}
      {!single&&(f==='quarter'||f==='half')&&<div className="ed-options ed-three">{options[f].map(t=>choice(t))}</div>}
      {!single&&!from&&j.rules.length===1&&(f==='monthly'||f==='quarter'||f==='half')&&<>
@@ -316,7 +321,7 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
      </>}
     </section>
 
-    <div className="ed-block" role="group" aria-label={peopleTitle}>
+    <div className="ed-block ed-assignBlock" role="group" aria-label={peopleTitle}>
      <div className="ed-titlerow">
       <span className="ed-label">{peopleTitle}</span>
       <div className="ed-assign">
@@ -332,10 +337,6 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
       </button>
      })}</div>
     </div>
-    <label className="ed-field">{meeting?'会议安排':'工作内容'}
-     <textarea rows={Math.min(6,Math.max(3,j.body.split("\n").length+Math.floor(j.body.length/48)))} maxLength={500}
-      placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/>
-    </label>
     {meeting&&<section className="ed-block ed-meeting">
      <div className="ed-titlerow"><span className="ed-label">参会方式</span>
       {safeLink(j.url)&&<a className="ed-link" target="_blank" rel="noopener noreferrer" href={safeLink(j.url)}><ExternalLink size={16}/>进入会议</a>}
@@ -345,11 +346,14 @@ export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,
       <label className="ed-field">线上会议链接<input type="url" maxLength={800} autoComplete="off" value={j.url||''} onChange={e=>update({url:e.target.value})} placeholder="https://"/></label>
      </div>
     </section>}
+    <div ref={attachmentBlock} className="ed-attachBlock">
+    <TaskFiles team={team} occ={canScope?occ:undefined} scope={scope} saved={j.id?savedFiles:[]} edits={edits} setEdits={setEdits} unavailable={fileError}/>
+    </div>
     {(canSplit||showMaterials)&&<div className={'ed-more'+(hasParts||material?' is-open':'')}>
      {canSplit&&<Parts job={j} update={update} min={min} max={max}/>}
      {showMaterials&&<div className="ed-block">
       <button type="button" className="ed-subtle" aria-expanded={material} onClick={()=>setMaterial(!material)}>
-       <Files size={16}/>交付材料与单位<ChevronDown size={15}/>
+       <Files size={16}/>交付材料<ChevronDown size={15}/>
       </button>
       {material&&<div className="ed-split ed-material">
        <label className="ed-field">交付材料<input maxLength={120} value={j.file} placeholder="填写交付材料" onChange={e=>update({file:e.target.value})}/></label>

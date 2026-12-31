@@ -1,0 +1,108 @@
+/* Two navigation levels: team view, then the active date range. */
+:root{--ink:#102b48;--text:#314863;--muted:#61768c;--blue:#145ba0;--line:#e0e8f1;--navy:#10355c}
+.desk{background:#fff}
+.rail{background:#f5f8fc;border-color:#e1e8f0}
+.rail .brand{gap:10px;padding-left:9px}
+.brand>div{gap:3px}
+.brand b{letter-spacing:.02em}
+.rail nav button{border-radius:9px;font-size:15px;font-weight:600}
+.rail nav button[aria-pressed=true]{background:#113b64}
+.rail nav button[aria-pressed=true] svg{color:#c2e2fa}
+.railFilter{padding-top:17px;margin-top:21px}
+.railFilter header{color:#536982;font-size:14px;font-weight:600;letter-spacing:.03em}
+.railFilter header .railAll{font-size:13px;letter-spacing:normal;font-weight:400;color:#42698f}
+.railFilter header .railAll[aria-pressed=true]{text-decoration:none;color:#6b8199}
+.railFilter button .ownerCount{margin-left:auto;padding:1px 7px;color:#566c86;background:#e8eef6;border-radius:6px;font-size:12px;font-weight:550;min-width:24px;justify-content:center;text-align:center}
+.railFilter button[aria-pressed=true] .ownerCount{color:var(--blue);background:#fff}
+.railFilter .kindFilter>button svg{color:#6581a0}
+.rail .railScape{opacity:.6}
+.workspace .workHead{padding:10px 0;min-height:56px;gap:12px;border-color:#e7ecf3}
+.viewHeading,.viewTotal{display:inline-flex;align-items:center;flex:none}
+.viewHeading{gap:10px;font-weight:650;color:#173956;font-size:17px}
+.viewHeading .railToggle{margin-right:0;width:32px;height:32px}
+.viewHeading .viewTotal{font-size:13px;line-height:1.35;color:#60778e;font-weight:500;padding-left:11px;border-left:1px solid #cbd7e6}
+.workHead .securityNote{font-size:13px;font-weight:400;color:#775f44;line-height:1.5}
+.workHead .securityNote svg{color:#af8052}
+.workspace .barTop{gap:10px}
+.periodBtn h1{font-weight:680;letter-spacing:0;color:#102f50}
+.barTop .stepper{gap:1px;border:1px solid #dae3ef;border-radius:8px;margin:0}
+.barTop .stepper button{height:33px;width:32px;border:0;border-radius:7px}
+.barTop .stepper button+button{position:relative}
+.barTop .stepper button+button:before{content:"";height:14px;position:absolute;left:-1px;border-left:1px solid #dce5ef}
+.barTop .now,.traySlot .cl-wait{height:35px;border-radius:8px;color:#244c73;border-color:#dae3ef}
+.searchScale .query{background:#f6f8fb;border-color:#e1e7ef;border-radius:8px}
+.searchScale .cl-switch{background:#eff3f8;border-radius:9px;margin:0}
+.searchScale .cl-switch button[aria-pressed=true]{color:#124f88;background:#fff;box-shadow:0 1px 4px #17395c1c}
+.barTop .primary.add{background:#14589a;border-radius:8px;box-shadow:none;height:38px;font-size:15px;font-weight:600}
+.barTop .primary.add:hover{background:#0f447a}
+.barTop .config{color:#476582;border-radius:8px}
+.barTop .popover{min-width:196px;padding:6px;border:1px solid #dce4ed;border-radius:12px;box-shadow:0 14px 35px #1a3f6517,0 3px 8px #24395308}
+.popover>button{min-height:40px;white-space:nowrap}
+.popover>button.deviceSetting{color:#4e657e}
+.popover hr{margin:5px 8px}
+.planTable{border-color:#dee7ef;border-radius:11px;box-shadow:none}
+.planTable .headings{background:#f7f9fc;color:#3f5873;font-size:14px;font-weight:600}
+.planTable .groupHeading{background:#edf4fb;border-color:#dfe9f3;color:#1b4a78;min-height:41px;gap:8px}
+.planTable .groupHeading span{font-size:13px;color:#607890}
+.planTable .groupHeading svg:nth-child(2){color:#4874a0}
+.planTable [data-kind="meeting"] .groupHeading{background:#edf6f6;color:#225e69}
+.planTable [data-kind="urgent"] .groupHeading{background:#fdf4eb;color:#8a4f20}
+.planTable [data-kind="waiting"] .groupHeading{background:#f2f4f7;color:#526579}
+.planTable .dataRow:not(.over):hover{background:#f7fafd}
+.planTable .jobTitle{font-weight:600}
+.planTable .subCount{display:inline-block;font-size:12px;color:#486b8e;background:#eff4fa;border-radius:5px;white-space:nowrap;margin-left:6px;max-width:none;width:auto;height:auto;padding:1px 6px}
+.planTable .subItems{margin-left:34px;padding:4px 16px 5px;border-top:none;border-left:2px solid #d3e0ed;background:#f9fbfd}
+.planTable .subItems button{padding:9px 0}
+.ed-drawer .ed-bar h2{font-size:21px}
+.ed-drawer .ed-bar,.ed-drawer .ed-foot{padding-block:15px}
+.ed-drawer .editor .ed-fields{gap:17px;padding-block:21px}
+.editor .ed-field,.editor .ed-label{font-weight:600}
+.editor .ed-field textarea{min-height:67px;resize:vertical;line-height:1.55}
+.editor .ed-field input,.editor .ed-field textarea{font-weight:400}
+.editor .ed-title input{font-weight:550;font-size:17px}
+.ed-drawer .ed-kinds .ed-segments,.ed-drawer .ed-scope .ed-segments{background:#f0f4f9;border-radius:9px}
+.ed-drawer .ed-kinds .ed-segments button[aria-pressed=true]{color:#134e83;background:#fff;box-shadow:0 1px 4px #12375d17}
+.ed-drawer .ed-scope .ed-segments button[aria-pressed=true]{background:#174b7c}
+.ed-drawer .ed-scope{padding-bottom:15px}
+.ed-drawer .ed-when,.ed-drawer .ed-more{padding-top:15px}
+.ed-drawer .ed-when>.ed-titlerow>.select select{background:#eff5fb;color:#184d7c}
+.ed-drawer .ed-attachBlock{min-width:0}
+.ed-drawer .taskFiles{background:#f7f9fc;border-color:#dfe7f0}
+.ed-drawer .tf-head .ed-subtle{color:#185f9e}
+.ed-drawer .tf-item .tf-name{justify-content:stretch}
+.ed-drawer .ed-save{background:#14589a}
+.ed-drawer .ed-dates[open]{padding:12px;border-radius:9px;background:#f6f9fd}
+.ed-drawer .ed-dates .ed-monthList{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+@media(max-width:440px){.ed-drawer .ed-dates .ed-monthList{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.cl-subject .localClip{pointer-events:auto;cursor:pointer}
+.ed-drawer .ed-fields .ed-assignBlock{gap:9px}
+@media(min-width:946px){
+ .workspace .cl-month .cl-grid{--size:clamp(76px,calc((100dvh - 209px) / var(--weeks)),185px)}
+}
+@media(min-width:946px) and (max-width:1300px){
+ .workspace .barTop{gap:7px}
+ .barTop .stepper button{width:27px}
+ .workHead .securityNote{font-size:12.5px}
+}
+@media(max-width:945px){
+ .workHead .viewHeading{display:none}
+ .workspace .workHead{padding:7px 0 10px;min-height:0;border:0}
+ .workspace .barTop{gap:7px 5px}
+ .barTop .stepper button{width:26px;height:30px}
+ .barTop .now,.traySlot .cl-wait{height:32px}
+ .workHead .securityNote{font-size:12px}
+}
+@media(max-width:560px){
+ .ed-drawer .editor .ed-fields{gap:15px;padding-block:16px}
+ .planTable .subItems{margin-left:14px;padding-left:9px}
+ .planTable .groupHeading{min-height:36px}
+ .ed-drawer .ed-bar h2{font-size:19px}
+ .ed-drawer .ed-bar{padding-block:12px}
+ .barTop .popover{right:0;max-width:calc(100vw - 24px)}
+ .workspace .barTop{column-gap:4px}
+}
+@media(max-width:365px){
+ .barTop .stepper button{width:23px}
+ .workspace .barTop{column-gap:3px}
+ .workHead .securityNote{font-size:11.5px}
+}
