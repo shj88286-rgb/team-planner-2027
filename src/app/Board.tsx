@@ -1,7 +1,8 @@
 import {useState,useEffect,useRef,useCallback,type DragEvent} from 'react';
 import {CalendarDays,Rows3,GripVertical,Search,Plus,ChevronDown,ChevronUp,Link2,Check,X,ChevronLeft,Menu,CalendarClock as Clock,Repeat2,BriefcaseBusiness,ArrowUpRight,RotateCcw,Ellipsis,Upload,Download,Copy,CalendarClock,Video,ChevronRight,ArrowDownUp} from 'lucide-react';
-import {PanelLeftClose,PanelLeftOpen,ArrowRight,Undo2} from 'lucide-react';
-import {Editor,Select,Panel,scopes} from './Editor';
+import {PanelLeftClose,PanelLeftOpen,ArrowRight,Undo2,Paperclip} from 'lucide-react';
+import {Editor,Select,Panel,scopes,DocAnchor} from './Editor';
+import {docId,type DocLink} from '@/lib/plan';
 import Calendar from './Calendar';
 
 import {ImportDialog} from './Tools';
@@ -39,6 +40,16 @@ const typeIcons={routine:Repeat2,project:BriefcaseBusiness,urgent:Clock,meeting:
 const tip=(a:string,b:string)=>!a?'待排期':short(a)+(b&&a!==b?' – '+short(b):'');
 const orderKinds=['meeting','urgent','project','routine','waiting'] as const;
 const tint=(i:number)=>({background:color(i)});
+function linkedDocs(items:Occ[]){
+ const docs=new Map<string,{doc:DocLink;date:string}>();
+ for(const o of items)for(const doc of o.job.links||[]){
+  const id=docId(doc.url);
+  if(!id)continue;
+  if(docs.has(id))docs.get(id)!.date='';
+  else docs.set(id,{doc,date:items.length>1&&o.start?short(o.start):''});
+ }
+ return [...docs.values()];
+}
 function windowOf(date:string,scale:Scale){
  const [y,m,d]=date.split('-').map(Number),s=scale==='年'?1:scale==='季'?1+3*Math.floor((m-1)/3):m,e=scale==='年'?12:scale==='季'?s+2:m,mon=addDays(date,-wd(m,d,y));
  return scale==='周'?[mon,addDays(mon,6)]:[iso(s,1,y),iso(e,days(e,y).length,y)]
@@ -58,6 +69,7 @@ function move<T>(arr:T[],from:number,to:number){
 }
 const explain=(e:unknown)=>e instanceof Error&&/[一-龥]/.test(e.message)?e.message:'连接暂时中断，请稍后重试。';
 export default function Board(){
+ const [docJob,viewDocs]=useState('');
  const [data,setData]=useState<Snapshot|null>(null),[error,err]=useState(''),[busy,setBusy]=useState(false),[toast,setToast]=useState('');
  const [undo,setUndo]=useState<{before:Job;rev:number;prior:string}|null>(null);
  const notify=useCallback((message:string)=>{setUndo(null);setToast(message)},[]);
@@ -129,7 +141,7 @@ export default function Board(){
  useEffect(()=>{
   if(panel||imp||moving||!link||busy)return;
   const focus=()=>{if(!document.hidden)void run()};
-  const timer=setInterval(focus,30000);
+  const timer=setInterval(focus,45000);
   let timer2=0;
   if(itemsPending.length&&!online&&navigator.onLine)timer2=window.setTimeout(focus,8000);
   const storage=(ev:StorageEvent)=>{if(ev.key?.startsWith('team-planner-2027/pending/'))focus()};
@@ -204,13 +216,14 @@ export default function Board(){
  const groups=source.map(({j,slots,instances})=>{
   const validSlots=slots.filter(o=>matches(o.job));
   const matching=instances.filter(o=>matches(o.job));
-  const parts=(j.parts||[]).filter(t=>(p==='all'||t.who===+p)&&(!t.date||t.date<=to&&(t.end||t.date)>=from));
+  const parts=(j.parts||[]).filter(t=>(p==='all'||t.who===+p)&&(!t.date?(!j.pendingMonth||instances.length>0):t.date<=to&&(t.end||t.date)>=from));
   const show=matching.length>0||(matches(j)&&parts.length>0);
   const active=matching.some(o=>o.start)||parts.some(t=>t.date);
   const group=active?kindOf(j):'waiting' as const;
   return {j,parts,instances:matching,show,group,validSlots}
  });
  const filtered=groups.filter(o=>o.show);
+ const docGroup=docJob?filtered.find(g=>g.j.id===docJob):undefined;
  if(!order.rows.length&&windowed)filtered.sort((a,b)=>(a.instances.find(v=>v.start)?.start||'z').localeCompare(b.instances.find(v=>v.start)?.start||'z'));
  const list=filtered.map(g=>g.j);
  const events=groups.flatMap(g=>g.validSlots);
@@ -326,12 +339,17 @@ export default function Board(){
   const item=instances.length===1?instances[0].job:j;
   const n=j.parts?.length;
   const openItem=()=>edit(j,false,instances.length===1?instances[0]:undefined);
-  if(c==='title')return <div className="titleLine">{!!n&&<button className="openParts" aria-label="展开分工" aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={openItem}>{item.title}{!!n&&<span className="subCount">{n}</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button></div>;
+  if(c==='title'){
+   const docs=linkedDocs(instances);
+   return <div className="titleLine">{!!n&&<button className="openParts" aria-label="展开分工" aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={openItem}>{item.title}{!!n&&<span className="subCount">{n}</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button>
+    {!!docs.length&&<button type="button" className="doc-count" aria-label={'查看'+item.title+'的'+docs.length+'份文档'} title="查看金山文档" onClick={()=>viewDocs(j.id)}><Paperclip size={15}/>{docs.length}</button>}
+   </div>;
+  }
   if(c==='body')return <span className="bodyText" title={item.body}>{item.body||item.place||item.file||'—'}</span>;
   if(c==='who')return <div className="persons">{ownerIds(item).map(i=><button key={i} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{ownerName(i)}</button>)}</div>;
   const [label,detail]=timing(j,all);
   const specific=windowed&&instances.length>0&&instances.length<=3&&j.freq!=='daily';
-  const when=specific?instances.map(o=>tip(o.start,o.end)).join('、'):label;
+  const when=specific?instances.map(o=>!o.start&&scale==='季'&&o.key.startsWith('p:')&&['unset','monthly'].includes(j.freq)?o.key.slice(2)+'月待排期':tip(o.start,o.end)).join('、'):label;
   const desc=kindOf(item)==='meeting'&&item.startTime?[item.startTime,item.endTime].filter(Boolean).join('–'):specific||j.freq==='daily'?'':detail;
   return <button className="when" onClick={openItem} aria-label={j.title+'工作时间'}><span>{when}</span>{desc&&<span>{desc}</span>}</button>
  };
@@ -437,6 +455,11 @@ export default function Board(){
   <div className="surface">{tab?<Calendar {...vp} traySlot={traySlot} unit={scale==='季'?'月':scale} setUnit={setScale} owner={p} filterActive={changed} reset={resetFilters}/>:table}</div>
  </main>
  </div>
+  {docGroup&&<Panel heading="金山文档" close={()=>viewDocs('')}>
+   <div className="ed-doc-list"><b>{docGroup.j.title}</b>
+    {linkedDocs(docGroup.instances).map(({doc,date})=><div className="ed-titlerow" key={doc.url}><DocAnchor doc={doc}/>{date&&<span>{date}</span>}</div>)}
+   </div>
+  </Panel>}
   {panel&&<Editor key={panel.id} deleting={deleting} offline={!online&&!syncing} job={panel} all={yearOf(panel)===y?all:everyJob.filter(j=>yearOf(j)===yearOf(panel))} month={which?.start?+which.start.slice(5,7):m} day={which?.start?+which.start.slice(8):d} write={write} close={close} busy={busy} error={error} occ={which}/>}
  {moving&&<Panel heading="调整重复安排" close={close}><div className="moveDialog"><h3>{moving.o.job.title}</h3>
  <div className="moveDates"><span>{tip(moving.o.start,moving.o.end)}</span><ArrowRight size={20}/><b>{tip(moving.a,moving.b)}</b></div>

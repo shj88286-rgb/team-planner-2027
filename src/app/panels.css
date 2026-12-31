@@ -104,6 +104,17 @@ dialog.ed-drawer:focus,.ed-surface:focus{outline:0}
 .ed-more{display:flex;flex-wrap:wrap;gap:12px 28px}
 .ed-more.is-open{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .ed-more button.ed-subtle{justify-self:start}
+.ed-doc-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 36px 36px;gap:5px}
+.ed-more .ed-doc-row button.ed-subtle{justify-self:stretch;min-height:38px}
+.ed-doc-link{display:flex;align-items:center;min-height:40px;min-width:0;gap:7px;text-decoration:none;line-height:1.5;color:var(--ed-accent);overflow-wrap:anywhere}
+.ed-doc-link:hover{text-decoration:underline;text-underline-offset:3px}
+.ed-doc-list{padding:22px var(--ed-pad);overflow:auto}
+.ed-doc-list b{display:block;line-height:1.55;margin-bottom:10px}
+.ed-doc-list .ed-titlerow{border-bottom:1px solid var(--ed-line);padding-block:8px}
+.ed-doc-list .ed-titlerow>span{color:var(--ed-muted);white-space:nowrap;font-size:.9rem}
+.titleLine .doc-count{display:flex;align-items:center;gap:3px;flex-shrink:0;min-height:34px;padding:0 6px;font-size:14px;color:var(--blue)}
+.titleLine .doc-count:hover{background:#edf3fc;border-radius:6px}
+@media(max-width:740px){.titleLine .doc-count{min-height:40px;min-width:40px}}
 .ed-part{gap:10px;border-left:2px solid #dbe6f3;padding-left:13px}
 .ed-part+.ed-part{margin-top:6px}
 .ed-part-title{display:grid;align-items:center;gap:8px;grid-template-columns:23px minmax(0,1fr) 116px 32px}

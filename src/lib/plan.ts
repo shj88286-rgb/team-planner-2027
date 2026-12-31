@@ -7,6 +7,17 @@ export const ownerName=(i:number)=>i===UNASSIGNED?'待分配':people[i];
 export const color=(i:number)=>i===UNASSIGNED?'#68798d':['#8366ad','#4276c4','#16867b','#be6436'][i]||'#547491';
 export const kinds = {routine:'常规工作',project:'专项工作',urgent:'临时工作',meeting:'会议活动'};
 export type Kind=keyof typeof kinds;
+export type DocLink={name:string;url:string};
+export const maxDocs=3;
+// Accept only a direct KDocs share path. Do not resolve shortened links or fetch metadata.
+export function docId(url:string){
+ if(typeof url!=='string'||url.length>256||/\s/.test(url))return '';
+ return /^https:\/\/(?:www\.)?kdocs\.cn\/l\/([a-zA-Z0-9_-]{5,80})(?:\?R=[A-Za-z0-9_+\/=%-]{1,128})?$/.exec(url)?.[1]||'';
+}
+export function validDocs(links:DocLink[]){
+ return Array.isArray(links)&&links.length<=maxDocs&&links.every(v=>v&&typeof v.name==='string'&&!!v.name.trim()&&v.name.length<=60&&!/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/.test(v.name)&&!!docId(v.url))
+   &&new Set(links.map(v=>docId(v.url))).size===links.length;
+}
 export type Part={id:string;title:string;who:number;date:string;end:string};
 export type Occ={job:Job;start:string;end:string;key:string;part?:Part};
 export type ViewProps={jobs:Job[];all:Job[];events:Occ[];date:string;onDate:(date:string)=>void;onEdit:(job:Job,occ?:Occ)=>void;onAdd:(date:string)=>void;onMove:(occ:Occ,start:string,end:string)=>void;busy:boolean};
@@ -16,7 +27,9 @@ export const freq = { daily:'每个工作日', weekly:'每周', monthly:'每月'
 export type Frequency = keyof typeof freq;
 export const modes = { 'first':'月初', 'mid':'15日', 'last':'月底', 'other':'其他日期', 'float':'待排期', 'receipt':'收到数据当天', 'third':'第 3 个工作日', 'fifth':'第 5 个工作日','press':'定稿前', 'qstart':'季初', 'qend':'季末', 'hstart':'期初', 'hend':'期末', 'choose':'自选或待定' };
 export type Job = {
+ links?:DocLink[];
  year?:number;owners?:number[];kind?:Kind;end?:string;parts?:Part[];startTime?:string;endTime?:string;place?:string;url?:string;
+ pendingMonth?:number;months?:number[];
  moves?:Record<string,Variation>;exceptions?:Record<string,Variation>;
  id:string; rev:number; title:string; body:string; who:number; file:string; unit:'次'|'期'; freq:Frequency;
  rules:string[]; day:number; date:string; overrides:Record<string,string>; tentative:boolean;
@@ -24,6 +37,13 @@ export type Job = {
 export type Snapshot = { jobs:Job[]; people:string[]; unitName:string; department:string };
 export const range=(n:number)=>Array.from({length:n},(_,i)=>i+1);
 export const months=range(12);
+export function monthLabel(selection?:number[]){
+ if(!selection||selection.length===12)return '每月';
+ const ordered=months.filter(m=>selection.includes(m));
+ if(ordered.length===6&&ordered.every(m=>m%2===0))return '双月';
+ if(ordered.length===6&&ordered.every(m=>m%2===1))return '单月';
+ return ordered.join('、')+'月';
+}
 
 export const kindOf=(j:Job):Kind=>j.kind||(['once','unset'].includes(j.freq)?'project':'routine');
 export const ownerIds=(j:Job)=>ownerOptions.filter(i=>(j.owners?.length?j.owners.includes(i):i===j.who)||j.parts?.some(p=>p.who===i));
@@ -82,8 +102,9 @@ export function occurrences(j:Job,all:Job[]=[]):Occ[]{
  const z=origin(j,all),y=yearOf(j);
  let base:Occ[]=[];
  if(z!==j)base=occurrences(z,all).map(o=>({...o,job:j}));
- else if(j.freq==='unset')base.push({job:j,start:'',end:'',key:'unset'});
+ else if(j.freq==='unset')base.push({job:j,start:'',end:'',key:j.pendingMonth?'p:'+j.pendingMonth:'unset'});
  else for(const m of months){
+  if(j.freq==='monthly'&&j.months&&!j.months.includes(m))continue;
   for(const d of baseDates(j,m,all)){
    const start=iso(m,d,y),end=(j.freq==='once'||j.freq==='annual')&&j.end?j.end:start;
    base.push({job:j,start,end,key:start});
@@ -145,7 +166,7 @@ export function timing(j:Job,jobs:Job[]=[]):[string,string]{
  const r=j.rules,k=r[0],f=j.freq;
  if(k==='receipt'){const src=origin(j,jobs);return [src===j?'按需':timing(src,jobs)[0],'收到数据当天']}
  if(f==='daily')return ['每个工作日','含调休上班日'];
- if(f==='unset')return ['待排期',''];
+ if(f==='unset')return [j.pendingMonth?j.pendingMonth+'月待排期':'待排期',''];
  if(f==='annual')return ['每年一次',short(j.date)+(j.end&&j.end!==j.date?'至'+short(j.end):'')];
  if(f==='once')return [short(j.date)+(j.end&&j.end!==j.date?'至'+short(j.end):''),j.startTime?j.startTime+(j.endTime?'–'+j.endTime:''):''];
  if(f==='weekly')return ['每周'+['','一次','两次','三次','四次','五次'][r.length],r.map(i=>'周'+'一二三四五'[+i-1]).join('、')];
@@ -156,6 +177,12 @@ export function timing(j:Job,jobs:Job[]=[]):[string,string]{
  const names:Record<string,string>={...modes,other:j.day+'日',press:'定稿前',float:Object.values(j.overrides).some(Boolean)?'按月安排':'待排期'};
  const pos:Record<string,number>={first:0,mid:15,last:32,other:j.day};
  const label=r.slice().sort((a,b)=>pos[a]-pos[b]).map(x=>names[x]).join('、');
+ if(j.months&&j.months.length<12){
+  const title=monthLabel(j.months);
+  if(k!=='float')return [title,label];
+  const slots=occurrences(j,jobs),waiting=slots.filter(o=>!o.start).length;
+  return [title,waiting===slots.length?'待排期':waiting?waiting+' 次待排期':'已排期'];
+ }
  return ['每月'+['','一次','两次','三次','四次'][r.length],label];
 }
 export const options:Record<Frequency,string[]>={daily:['daily'],weekly:['1','2','3','4','5'],monthly:['first','mid','last','other','float','third','fifth','press'],quarter:['qstart','qend','choose'],half:['hstart','hend','choose'],once:['once'],annual:['annual'],unset:['unset']};
@@ -166,12 +193,15 @@ export function validate(j:Job){
  if(!Number.isInteger(j.rev)||j.rev<0||typeof j.tentative!=='boolean'||!Number.isInteger(j.day)||j.day<1||j.day>31)return false;
  const y=yearOf(j);
  if(!Number.isInteger(y)||y<2026||y>2036||j.kind&&!Object.hasOwn(kinds,j.kind))return false;
+ if(j.pendingMonth!==undefined&&(j.freq!=='unset'||!months.includes(j.pendingMonth)))return false;
+ if(j.months!==undefined&&(j.freq!=='monthly'||!Array.isArray(j.months)||!j.months.length||j.months.length>12||new Set(j.months).size!==j.months.length||!j.months.every(m=>months.includes(m))))return false;
  if((j.freq==='once'||j.freq==='annual')&&!valid(j.date,y))return false;
  if(j.end&&(!valid(j.end,y)||j.end<j.date))return false;
  if(j.owners&&(!Array.isArray(j.owners)||j.owners.some(i=>!ownerOptions.includes(i))||
    (j.owners.length>0&&(!j.owners.includes(j.who)||(j.owners.includes(UNASSIGNED)&&j.owners.length>1)))))return false;
  if(j.parts&&(!Array.isArray(j.parts)||j.parts.some(p=>!p||!p.title?.trim()||!p.id||!ownerOptions.includes(p.who)||p.date&&!valid(p.date,y)||p.end&&(!valid(p.end,y)||p.end<p.date))))return false;
  if(j.url&&!/^https?:\/\//i.test(j.url))return false;
+ if(j.links!==undefined&&!validDocs(j.links))return false;
  if([j.startTime,j.endTime,j.url,j.place].some(v=>v!==undefined&&(typeof v!=='string'||v.length>2048)))return false;
  for(const d of [j.moves,j.exceptions])if(d)for(const [key,row] of Object.entries(d)){
    if(!(valid(key,y)||/^p:(?:[1-9]|1[012])$/.test(key))||!row||typeof row!=='object'||row.start&&!valid(row.start,y)||row.end&&!valid(row.end,y)||row.offset!==undefined&&(!Number.isInteger(row.offset)||Math.abs(row.offset)>366))return false;
@@ -187,11 +217,16 @@ export function validate(j:Job){
  });
 }
 
-const modifiable=['who','owners','title','body','kind','unit','file','startTime','endTime','place','url'];
+const modifiable=['who','owners','title','body','kind','unit','file','startTime','endTime','place','url','links'];
 function changedFields(original:Job,values:Job){
  const patch:Partial<Job>={};
  for(const name of modifiable){
    if(name==='who'||name==='owners')continue;
+   if(name==='links'){
+     // An empty array removes inherited links from a single occurrence.
+     if(JSON.stringify(original.links||[])!==JSON.stringify(values.links||[]))patch.links=values.links||[];
+     continue;
+   }
    const k=name as keyof Job;
    if((values[k]??'')!==(original[k]??''))Object.assign(patch,{[name]:values[k]??''});
  }
@@ -232,7 +267,7 @@ export function changeOcc(job:Job,occ:Occ,start:string,end:string,scope:Scope,de
  if(occ.part){
   const parts=job.parts?.map(p=>p.id===occ.part!.id?{...p,date:start,end}:p);
   const dates=parts?.flatMap(p=>[p.date,p.end]).filter(Boolean).sort()||[];
-  if(job.freq==='unset'&&dates.length)return {...job,parts,freq:'once',rules:['once'],date:dates[0],end:dates.at(-1)};
+  if(job.freq==='unset'&&dates.length)return {...job,pendingMonth:undefined,parts,freq:'once',rules:['once'],date:dates[0],end:dates.at(-1)};
   return {...job,parts,date:start<job.date?start:job.date,end:end>(job.end||job.date)?end:job.end};
  }
  const offset=!del&&occ.start?delta(occ.start,start):0;
@@ -240,7 +275,7 @@ export function changeOcc(job:Job,occ:Occ,start:string,end:string,scope:Scope,de
    const moving=!!offset&&occ.end&&delta(occ.end,end)===offset;
    const parts=moving?job.parts?.map(p=>({...p,date:p.date?addDays(p.date,offset):'',end:p.end?addDays(p.end,offset):''})):job.parts;
    if(parts?.some(p=>p.date&&(p.date<start||(p.end||p.date)>end)))throw Error('请先调整超出时间范围的子任务');
-   return {...job,parts,date:start,end,freq:job.freq==='annual'?'annual':'once',rules:job.freq==='annual'?['annual']:['once']};
+   return {...job,pendingMonth:undefined,parts,date:start,end,freq:job.freq==='annual'?'annual':'once',rules:job.freq==='annual'?['annual']:['once']};
  }
  if(!del&&!occ.start&&occ.key.startsWith('p:')){
    const n=Number(occ.key.substring(2)),{min,max}=bounds(job,n);

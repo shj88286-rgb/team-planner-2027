@@ -34,6 +34,7 @@ const label=(o:Occ)=>[o.part?o.job.title+' · '+o.part.title:o.job.title, names(
 const ranked=(o:Occ)=>o.job.freq==='daily'?4:o.start<o.end?0:meetings(o)?1:2;
 const sortEvents=(a:Occ,b:Occ)=>ranked(a)-ranked(b)||a.start.localeCompare(b.start)||b.end.localeCompare(a.end)||time(a).localeCompare(time(b));
 function inMonth(o:Occ,m:number) {
+ if(o.part&&o.job.pendingMonth)return o.job.pendingMonth===m;
  const n=Number(o.key.match(/^p:(\d+)/)?.[1]);
  if(!n)return true;
  return period(o.job,m)===n;
@@ -90,13 +91,14 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
  },[]);
  useEffect(()=>{if(zoom&&!dialog.current?.open)dialog.current?.showModal()},[zoom]);
  useEffect(()=>{moving.current=null;setPreview(null);setPick('');setZoom('');setTray(false)},[date,unit,owner,compact]);
- const {planned,waiting,index}=useMemo(()=>{
+ const {planned,waiting,undated,index}=useMemo(()=>{
   const sub:Occ[]=jobs.flatMap(job=>(job.parts||[]).map(part=>({job,part,key:'part:'+part.id,start:part.date,end:part.end||part.date})));
   const details=sub.filter(o=>owner==='all'||o.part?.who===+owner);
   // A parent occupies one lane. A dated subtask also gets a lane when its parent has no dates.
   const orphan=details.filter(o=>o.start&&!events.some(a=>a.job.id===o.job.id&&a.start&&a.start<=o.start&&a.end>=o.end));
   const planned=[...events,...orphan].filter(o=>o.start&&o.start<=rangeEnd&&o.end>=rangeStart).sort(sortEvents);
-  const waiting=[...events,...details].filter(o=>!o.start&&yearOf(o.job)===y&&inMonth(o,m));
+  const undated=[...events,...details].filter(o=>!o.start&&yearOf(o.job)===y);
+  const waiting=undated.filter(o=>inMonth(o,m));
   const index=new Map<string,Occ[]>();
   for(const o of planned){
    let a=o.start<rangeStart?rangeStart:o.start;
@@ -106,7 +108,7 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
     index.get(a)!.push(o);
    }
   }
-  return {planned,waiting,index};
+  return {planned,waiting,undated,index};
  },[jobs,events,m,y,owner,rangeStart,rangeEnd]);
  const packed=useMemo(()=>unit==='年'?[]:nums(rows).map(r=>{
   const week=addDays(displayFirst,7*r),end=addDays(week,6),bars=pack(planned,week,end);
@@ -246,8 +248,9 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
 
  const drawYear=()=> <div className="cl-year">{nums(12).map(n=>{
    const k=n+1;
+   const count=undated.filter(o=>inMonth(o,k)&&(o.job.pendingMonth||o.job.freq==='monthly')).length;
    return <section key={k}>
-    <button className="cl-month-title" onClick={()=>{go(iso(k,1,y));setUnit('月')}}>{k}月 <ChevronRight size={15}/></button>
+    <button className="cl-month-title" onClick={()=>{go(iso(k,1,y));setUnit('月')}}>{k}月 {count>0&&<span>待排期 {count}</span>}<ChevronRight size={15}/></button>
     <div className="cl-mini">
      {weeks.map(x=><span key={x}>{x}</span>)}
      {days(k,y).map(day=>{

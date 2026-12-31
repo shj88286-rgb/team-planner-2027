@@ -1,8 +1,10 @@
 'use client';
 import {useState,useRef,useEffect,type ReactNode,type CSSProperties} from 'react';
 import {Check,ChevronDown,Trash2,X,CalendarDays,Plus,Copy,ListTree,CircleAlert,ExternalLink,Video,Repeat2,CalendarClock,Files,type LucideIcon} from 'lucide-react';
-import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,changePeriodDate,periodOccurrence,changeSeriesValues,type Job,type Frequency,type Occ,type Part,type Kind,type Scope} from '@/lib/plan';
+import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,months,monthLabel,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,changePeriodDate,periodOccurrence,changeSeriesValues,type Job,type Frequency,type Occ,type Part,type Kind,type Scope} from '@/lib/plan';
 import './panels.css';
+import {Paperclip,Pencil} from 'lucide-react';
+import {docId,validDocs,maxDocs,type DocLink} from '@/lib/plan';
 
 type Props={
   offline?:boolean;deleting?:boolean;job:Job;all:Job[];month:number;day:number;occ?:Occ;
@@ -37,6 +39,7 @@ const typeIcons:Record<Kind,LucideIcon>={routine:Repeat2,project:CalendarDays,ur
 const schedules:Record<Frequency,string>={once:'单次安排',unset:'待排期',daily:'每个工作日',weekly:'每周',monthly:'每月',quarter:'每季度',half:'每半年',annual:'每年'};
 const ordinary=(f:Frequency)=>f==='once'||f==='unset';
 const hasDay=(f:Frequency)=>f==='once'||f==='annual';
+const monthChoices=Object.fromEntries([['0','不指定'],...months.map(m=>[m,m+'月'])]);
 const activeOwners=(j:Job)=>j.owners??[j.who];
 function safeLink(input=''){
  try{
@@ -107,6 +110,38 @@ function Parts({job,update,min,max}:{job:Job;update:(v:Partial<Job>)=>void;min:s
  </section>
 }
 
+export function DocAnchor({doc}:{doc:DocLink}){
+ if(!docId(doc.url))return null;
+ return <a className="ed-doc-link" href={doc.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+  <span>{doc.name}</span><ExternalLink size={15} aria-hidden/>
+ </a>;
+}
+function Documents({links=[],onChange}:{links?:DocLink[];onChange:(docs:DocLink[])=>void}){
+ const [editing,edit]=useState(-1);
+ const change=(i:number,v:Partial<DocLink>)=>onChange(links.map((d,n)=>i===n?{...d,...v}:d));
+ return <section className="ed-block" aria-label="金山文档">
+  <div className="ed-titlerow">
+   {!!links.length&&<b><Paperclip size={16}/>金山文档</b>}
+   {links.length<maxDocs&&<button type="button" className="ed-subtle" onClick={()=>{edit(links.length);onChange([...links,{name:'',url:''}])}}>
+    {links.length?<Plus size={16}/>:<Paperclip size={16}/>}{links.length?'添加链接':'添加金山文档'}
+   </button>}
+  </div>
+  {links.map((doc,i)=>{
+   const expanded=editing===i||!doc.name.trim()||!docId(doc.url);
+   return <div key={i} className="ed-doc-row">
+    {expanded?<div className="ed-field">
+     <input aria-label={'文档名称'+(i+1)} placeholder="文档名称" autoFocus={editing===i} required maxLength={60} value={doc.name} onChange={e=>change(i,{name:e.target.value})}/>
+     <input aria-label={'金山文档链接'+(i+1)} placeholder="粘贴金山文档分享链接" type="url" autoComplete="off" spellCheck={false} required maxLength={256} value={doc.url} onChange={e=>change(i,{url:e.target.value.trim()})}/>
+    </div>:<DocAnchor doc={doc}/>}
+    <button type="button" className="ed-subtle" aria-label={(expanded?'确认':'编辑')+'文档'+(i+1)} disabled={expanded&&!validDocs([doc])} onClick={()=>edit(expanded?-1:i)}>
+     {expanded?<Check size={17}/>:<Pencil size={15}/>}
+    </button>
+    <button type="button" className="ed-part-delete" aria-label={'移除文档链接'+(i+1)} onClick={()=>{edit(-1);onChange(links.filter((_,n)=>i!==n))}}><X size={17}/></button>
+   </div>
+  })}
+ </section>;
+}
+
 export function Editor({job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ}:Props){
  const year=yearOf(job),min=year+'-01-01',max=year+'-12-31',fallback=iso(month,day,year);
  const canScope=!!(job.id&&occ?.start&&!ordinary(job.freq)&&job.freq!=='annual'&&!occ.part);
@@ -136,9 +171,11 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
   if(key===f){update(extra);return}
   if(!ordinary(key)&&j.parts?.length){tell('含子任务的工作请选择“单次安排”或“待排期”。');return}
   drafts.current[f]=j;
-  const prev=drafts.current[key],use=hasDay(key),day0=use?(prev?.date||j.date||fallback):'';
+  const prev=drafts.current[key],use=hasDay(key),day0=use?(prev?.date||j.date||(j.pendingMonth?'':fallback)):'';
   const day=Number((j.date||fallback).slice(-2));
   update({kind,freq:key,rules:prev?.rules||[starters[key]],date:day0,end:use?(prev?.end||day0):'',
+   pendingMonth:key==='unset'?(prev?prev.pendingMonth:Number(j.date?.slice(5,7))||month):undefined,
+   months:key==='monthly'?prev?.months:undefined,
    overrides:prev?.overrides||{},day:prev?.day||day,tentative:prev?.tentative||false,
    moves:prev?.moves,exceptions:prev?.exceptions,...extra});
   openSpecific(false);
@@ -153,7 +190,13 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  function pick(x:string){
   if(j.rules.includes(x)&&j.rules.length===1)return;
   const rules=f==='weekly'||combine.includes(x)?(f==='weekly'?options.weekly:combine).filter(t=>t===x?!j.rules.includes(t):j.rules.includes(t)):[x];
-  update({rules,overrides:{},tentative:false,moves:undefined,exceptions:undefined});
+  update({rules,months:x==='receipt'?undefined:j.months,overrides:{},tentative:false,moves:undefined,exceptions:undefined});
+ }
+ function toggleMonth(m:number){
+  const chosen=j.months||months;
+  const next=months.filter(i=>i===m?!chosen.includes(i):chosen.includes(i));
+  if(!next.length)return tell('请至少选择一个月份');
+  update({months:next.length===12?undefined:next});
  }
  function choice(key:string,label?:string){
   const on=j.rules.includes(key);
@@ -168,7 +211,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
    onChange={e=>{try{update(changePeriodDate(j,i,e.target.value))}catch(err){tell((err as Error).message)}}}/></label>
  }
  function duplicate(){
-  const base=single?{...j,freq:'once' as const,rules:['once'],overrides:{},moves:undefined,exceptions:undefined}
+  const base=single?{...j,freq:'once' as const,rules:['once'],months:undefined,overrides:{},moves:undefined,exceptions:undefined}
    :from?{...j,rules:['float'],overrides:{},moves:undefined,exceptions:undefined}:j;
   update({...base,id:'',rev:0,title:base.title.slice(0,66)+'（副本）',parts:base.parts?.map(p=>({...p,id:crypto.randomUUID()}))});
   setScope('all');drafts.current={};
@@ -178,6 +221,10 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
   if(busy||confirm)return;
   if(!j.title.trim())return tell('请填写事项名称');
   if(!ownerList.length)return tell('请选择负责人');
+  const links=(j.links||[]).map(d=>({name:d.name.trim(),url:d.url.trim()}));
+  if(links.some(d=>!docId(d.url)))return tell('请粘贴以 https://www.kdocs.cn/l/ 开头的金山文档分享链接');
+  if(new Set(links.map(d=>docId(d.url))).size!==links.length)return tell('同一份文档只需要添加一次');
+  if(!validDocs(links))return tell('请核对文档名称和链接');
   if((single||hasDay(f))&&(!j.date||j.date<min||j.date>max))return tell('请选择'+year+'年的日期');
   if((single||hasDay(f))&&j.end&&j.end<j.date)return tell('结束日期不能早于开始日期');
   if(meeting){
@@ -195,6 +242,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
    [job.overrides,job.moves,job.exceptions].some(v=>v&&Object.keys(v).length)&&
    !window.confirm('更改重复规则会重新排期，原先单独调整的日期和内容可能丢失。继续保存吗？'))return;
   const result:Job={...j,title:j.title.trim(),body:j.body.trim(),file:j.file.trim(),parts:parts.length?parts:undefined,
+   links:links.length?links:undefined,
    who:ownerList[0],owners:ownerList.length>1?ownerList:undefined,
    date:single||hasDay(f)?j.date:'',end:single||hasDay(f)?j.end||j.date:'',
    startTime:meeting?j.startTime:undefined,endTime:meeting?j.endTime:undefined,
@@ -249,6 +297,10 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
       <span className="ed-label">{dateLabel}</span>
       <Select label="重复频率" value={f} choices={scheduleChoices} onChange={v=>change(v as Frequency)}/>
      </div>}
+     {!single&&f==='unset'&&<div className="ed-titlerow">
+      <span className="ed-label">所属月份</span>
+      <Select label="所属月份" value={String(j.pendingMonth||0)} choices={monthChoices} onChange={v=>update({pendingMonth:+v||undefined})}/>
+     </div>}
      {(single||hasDay(f))&&<div className="ed-split">
       <label className="ed-field">开始日期<input type="date" required min={min} max={max} value={j.date} onChange={e=>{
        const date=e.target.value;
@@ -259,6 +311,12 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
      {!single&&f==='weekly'&&<div className="ed-options ed-five" role="group" aria-label="每周安排">{options.weekly.map(key=>choice(key,'周'+'一二三四五六日'[+key-1]))}</div>}
      {!single&&f==='monthly'&&<>
       <div className="ed-options ed-five ed-months" role="group" aria-label="每月安排">{[...combine,'float'].map(t=>choice(t))}</div>
+      {!from&&<details className="ed-extra">
+       <summary>执行月份 · {monthLabel(j.months)}<ChevronDown size={15}/></summary>
+       <div className="ed-options" role="group" aria-label="执行月份">{months.map(m=>
+        <button type="button" className="ed-opt" key={m} aria-pressed={!j.months||j.months.includes(m)} onClick={()=>toggleMonth(m)}>{m}月</button>
+       )}</div>
+      </details>}
       {j.rules.includes('other')&&<label className="ed-field ed-rule-day">每月几号<Select label="每月几号" choices={Object.fromEntries(range(31).filter(x=>x!==15||j.day===15).map(x=>[x,x+' 日']))} value={String(j.day)} onChange={key=>update({day:+key,overrides:{},moves:undefined,exceptions:undefined})}/></label>}
       <details className="ed-extra" open={extraOptions.includes(k)||undefined}><summary>其他安排<ChevronDown size={15}/></summary><div className="ed-options ed-two">{extraOptions.map(t=>choice(t))}</div></details>
      </>}
@@ -269,7 +327,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
         {step===1?'按月调整日期':step===3?'按季度调整日期':'按半年调整日期'}<ChevronDown size={16} style={specific?{transform:'rotate(180deg)'}:undefined}/>
        </button>
       </div>
-      {specific&&<div className="ed-periods">{range(12/step).map(periodInput)}</div>}
+      {specific&&<div className="ed-periods">{(j.months||range(12/step)).map(periodInput)}</div>}
      </>}
      {!single&&!ordinary(f)&&f!=='annual'&&<div className="ed-preview" aria-live="polite">
       <strong>全年 {planned.length} {j.unit}</strong>
@@ -314,7 +372,8 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
       <label className="ed-field">线上会议链接<input type="url" maxLength={800} autoComplete="off" value={j.url||''} onChange={e=>update({url:e.target.value})} placeholder="https://"/></label>
      </div>
     </section>}
-    {(canSplit||showMaterials)&&<div className={'ed-more'+(hasParts||material?' is-open':'')}>
+    <div className={'ed-more'+(hasParts||material||j.links?.length?' is-open':'')}>
+     <Documents key={scope} links={j.links} onChange={links=>update({links})}/>
      {canSplit&&<Parts job={j} update={update} min={min} max={max}/>}
      {showMaterials&&<div className="ed-block">
       <button type="button" className="ed-subtle" aria-expanded={material} onClick={()=>setMaterial(!material)}>
@@ -325,7 +384,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
        <label className="ed-field">单位<Select label="单位" choices={{次:'次',期:'期'}} value={j.unit} onChange={x=>update({unit:x as Job['unit']})}/></label>
       </div>}
      </div>}
-    </div>}
+    </div>
    </fieldset>}
    <footer className="ed-foot">
     {(msg||error)&&<div className="ed-error" role="alert">{msg||error}</div>}

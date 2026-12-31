@@ -12,12 +12,15 @@ export function carry(src:Job,year:number,prior:Job[]):Job{
  const dt=base?.date?String(year)+base.date.slice(4):'';
  const end=base?.end?String(year)+base.end.slice(4):'';
  const next:Job={...src,id:'',rev:0,year,day:base?.day||src.day,date:dt,end:end||undefined,freq:base?.freq||'unset',rules:base?.rules||['unset'],overrides:{},moves:undefined,exceptions:undefined,parts:src.parts?.map(t=>({...t,id:crypto.randomUUID(),date:'',end:''}))};
+ next.months=base?.months;next.pendingMonth=base?.pendingMonth;
+ // A new year reuses the schedule, not the previous year's shared documents.
+ delete next.links;
  if(!base||['once','unset'].includes(next.freq)||next.freq==='annual'&&!valid(dt,year)){
   next.date='';next.end='';next.freq='unset';next.rules=['unset']
  }
  return next;
 }
-function signature(j:Job){return [j.title?.trim(),ownerIds(j).join(','),j.freq,...(j.rules||[]),j.rules.includes('other')?j.day:'',j.freq==='once'||j.freq==='annual'?j.date:'',j.end||'',j.startTime||''].join('|')}
+function signature(j:Job){return [j.title?.trim(),ownerIds(j).join(','),j.freq,...(j.rules||[]),j.rules.includes('other')?j.day:'',j.freq==='once'||j.freq==='annual'?j.date:'',j.end||'',j.startTime||'',j.pendingMonth,j.months&&j.months.length<12?j.months.slice().sort((a,b)=>a-b).join(','):''].join('|')}
 export function ImportDialog({mode,year,all,previous,close,error,busy,onApply}:{mode:'file'|'year';year:number;all:Job[];previous:Job[];close:()=>void;error:string;busy:boolean;onApply:(jobs:Job[])=>void}){
  const review=(rows:Row[])=>{
   const seen=new Set(all.map(j=>signature(j.rules.includes('receipt')?detach(origin(j,all),j):j)));
