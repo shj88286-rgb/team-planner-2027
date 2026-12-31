@@ -1,6 +1,6 @@
 import {detach} from './live';
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate';
-import {type Job,type Kind,ownerName,UNASSIGNED,personOrder,kindOf,kinds,blank,validate,timing,origin,withoutDocs} from './plan';
+import {type Job,type Kind,type Occ,isDone,occurrences,remainingDays,short,ownerName,UNASSIGNED,personOrder,kindOf,kinds,blank,validate,timing,origin,withoutDocs} from './plan';
 
 type Item={job:Job;warning?:string};
 const aliases={
@@ -233,10 +233,23 @@ function toCells(j:Job,all:Job[],year:number){
   (j.parts||[]).map(p=>[p.title.replace(/[\r\n]/g,' '),ownerName(p.who),p.date,p.end].join('｜')).join('\n'),
   j.startTime||'',j.endTime||'',j.place||'',j.url||'',meta];
 }
-export function exportSheet(jobs:Job[],all:Job[],year:number):void{
- const rows=[[...titles],...jobs.map(j=>toCells(j,all,year))];
- const widths=[32,60,32,24,16,18,18,28,10,56,16,16,27,38,12];
- const cols=widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"'+(i===widths.length-1?' hidden="1"':'')+'/>').join('');
+export function exportSheet(jobs:Job[],all:Job[],year:number,selection?:Map<string,Occ[]>):void{
+ const rows=[[...titles.slice(0,-1),'是否完成','任务来源','发文日期','截止日期','剩余天数','到期提醒',titles[titles.length-1]],...jobs.map(j=>{
+  const cells=toCells(j,all,year),slots=selection?.get(j.id)??occurrences(j,all);
+  const count=slots.filter(o=>isDone(j,o)).length;
+  const status=slots.length>1?count+' / '+slots.length+' '+j.unit:!slots.length?'':count?'已完成':'未完成';
+  const values=(f:(v:Job)=>string)=>{
+   const list=slots.map(o=>f(o.job));
+   if(!slots.length)return f(j);
+   if(new Set(list).size<=1)return list[0];
+   const rows=slots.map((o,i)=>list[i]?((o.start?short(o.start):o.key.startsWith('p:')?'第'+o.key.slice(2)+'期':'待排期')+'　'+list[i]):'').filter(Boolean);
+   return rows.join('\n');
+  };
+  const left=(v:Job)=>{const n=remainingDays(v.due);return n===undefined?'':n<0?'逾期 '+(-n)+' 天':n===0?'今天截止':n+' 天'};
+  return [...cells.slice(0,-1),status,values(v=>v.source||''),values(v=>v.issued||''),values(v=>v.due||''),values(left),values(v=>v.remind==null?'':v.remind?'提前 '+v.remind+' 天':'截止当天'),cells[cells.length-1]];
+ })];
+ const widths=[32,60,32,24,16,18,18,28,10,56,16,16,27,38,18,25,22,22,20,23,12];
+ const cols=widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"'+(i===widths.length-1?' hidden="1" collapsed="1"':i>=15?' hidden="1" outlineLevel="1"':'')+'/>').join('');
  const data=rows.map((row,r)=>{
   const lines=Math.max(...row.slice(0,-1).map((v,i)=>v.split('\n').reduce((n,l)=>n+Math.max(1,Math.ceil(l.replace(/[^\x00-\x7f]/g,'xx').length/(widths[i]-4))),0)));
   const height=r===0?31:Math.max(38,Math.min(400,lines*19+12));

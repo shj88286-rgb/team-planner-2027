@@ -1,7 +1,7 @@
 'use client';
 import {useState,useRef,useEffect,type ReactNode,type CSSProperties} from 'react';
 import {Check,ChevronDown,Trash2,X,CalendarDays,Plus,Copy,ListTree,CircleAlert,ExternalLink,Video,Repeat2,CalendarClock,Files,type LucideIcon} from 'lucide-react';
-import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,months,monthLabel,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,changePeriodDate,periodOccurrence,changeSeriesValues,type Job,type Frequency,type Occ,type Part,type Kind,type Scope} from '@/lib/plan';
+import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,months,monthLabel,short,iso,yearOf,span,periodLabel,bounds,origin,options,modes,occurrences,changePeriodDate,periodOccurrence,changeSeriesValues,remainingDays,type Job,type Frequency,type Occ,type Part,type Kind,type Scope} from '@/lib/plan';
 import './panels.css';
 import {TaskFiles,none,type FileEdits} from './TaskFiles';
 import type {FileMeta} from './localVault';
@@ -9,7 +9,8 @@ import type {FileMeta} from './localVault';
 type Props={
   offline?:boolean;deleting?:boolean;job:Job;all:Job[];month:number;day:number;occ?:Occ;
   focusFiles?:boolean;team:string;savedFiles:FileMeta[];fileError:string;
-  write:(job:Job,del?:boolean,scope?:Scope,files?:FileEdits,localOnly?:boolean)=>void;close:()=>void;busy:boolean;error:string
+  doneState?:boolean;
+  write:(job:Job,del?:boolean,scope?:Scope,files?:FileEdits,localOnly?:boolean,completed?:boolean)=>void;close:()=>void;busy:boolean;error:string
 };
 
 export function Panel({heading,close,children,tools}:{heading:string;close:()=>void;children:ReactNode;tools?:ReactNode}){
@@ -39,6 +40,7 @@ export const scopes:Record<Scope,string>={one:'仅本次',future:'从本次起',
 const typeIcons:Record<Kind,LucideIcon>={routine:Repeat2,project:CalendarDays,urgent:CalendarClock,meeting:Video};
 const schedules:Record<Frequency,string>={once:'单次安排',unset:'待排期',daily:'每个工作日',weekly:'每周',monthly:'每月',quarter:'每季度',half:'每半年',annual:'每年'};
 const ordinary=(f:Frequency)=>f==='once'||f==='unset';
+const standalone=(f:Frequency)=>ordinary(f)||f==='annual';
 const hasDay=(f:Frequency)=>f==='once'||f==='annual';
 const monthChoices=Object.fromEntries([['0','不指定'],...months.map(m=>[m,m+'月'])]);
 const activeOwners=(j:Job)=>j.owners??[j.who];
@@ -69,7 +71,7 @@ function collision(j:Job,all:Job[],planned:Occ[],skip:string){
  return '';
 }
 
-function Segment<T extends string>({choices,value,onChange,label,icons}:{choices:Record<T,string>;value:T;onChange:(v:T)=>void;label:string;icons?:Record<T,LucideIcon>}){
+function Segment<T extends string>({choices,value,onChange,label,icons}:{choices:Partial<Record<T,string>>;value:T;onChange:(v:T)=>void;label:string;icons?:Record<T,LucideIcon>}){
  return <div className="ed-segments" role="group" aria-label={label}>
   {(Object.keys(choices) as T[]).map(v=>{
    const Icon:LucideIcon|undefined=icons?.[v];
@@ -111,15 +113,59 @@ function Parts({job,update,min,max}:{job:Job;update:(v:Partial<Job>)=>void;min:s
  </section>
 }
 
-export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ}:Props){
+const sources=['领导交办','OA流程','邮箱'];
+const alertDays=[0,1,3,7];
+function TaskDetails({j,update}:{j:Job;update:(v:Partial<Job>)=>void}){
+ const [ownSource,customSource]=useState(!!j.source&&!sources.includes(j.source));
+ const [manual,manualDays]=useState(j.remind!=null&&!alertDays.includes(j.remind));
+ const left=remainingDays(j.due);
+ const dateStatus=left===undefined?'—':left<0?'已逾期 '+(-left)+' 天':!left?'今天截止':left+' 天';
+ return <details className="ed-extra ed-details" onInvalidCapture={e=>{e.currentTarget.open=true}}>
+  <summary>任务详情<ChevronDown size={16}/></summary>
+  <div className="ed-block ed-detailsFields">
+   <div className={'ed-split'+(!ownSource?' ed-full':'')}>
+    <label className="ed-field">任务来源<Select label="任务来源" value={ownSource?'other':j.source||''}
+     choices={{'':'未选择',...Object.fromEntries(sources.map(v=>[v,v])),other:'自定义'}}
+     onChange={v=>{customSource(v==='other');update({source:v==='other'||!v?undefined:v})}}/></label>
+    {ownSource&&<label className="ed-field">自定义来源<input maxLength={80} required pattern=".*\S.*" value={j.source||''} placeholder="填写来源" onChange={e=>update({source:e.target.value})}/></label>}
+   </div>
+   <div className="ed-split">
+    <label className="ed-field">发文日期<input type="date" min="0001-01-01" max="9999-12-31" value={j.issued||''} onChange={e=>update({issued:e.target.value||undefined})}/></label>
+    <label className="ed-field">截止日期<input type="date" min={j.issued||'0001-01-01'} max="9999-12-31" value={j.due||''} onChange={e=>{
+     const due=e.target.value||undefined;
+     if(!due)manualDays(false);
+     update({due,remind:due?j.remind:undefined});
+    }}/></label>
+   </div>
+   <div className="ed-split">
+    <label className="ed-field">剩余天数<output className={'ed-left'+(left!==undefined&&left<=0?' ed-expiring':'')}>{dateStatus}</output></label>
+    <label className="ed-field">到期提醒<Select label="到期提醒" disabled={!j.due}
+     value={manual?'custom':j.remind==null?'off':'d'+j.remind}
+     choices={{off:'不提醒',d0:'截止当天',d1:'提前 1 天',d3:'提前 3 天',d7:'提前 7 天',custom:'自定义天数'}}
+     onChange={v=>{manualDays(v==='custom');update({remind:v==='off'?undefined:v==='custom'?j.remind??2:+v.slice(1)})}}/></label>
+   </div>
+   {manual&&!!j.due&&<label className="ed-field ed-manualAlert">提前<input type="number" aria-label="提前天数" min={0} max={3650} step={1} required value={j.remind??''}
+    onChange={e=>update({remind:e.target.value===''?undefined:e.target.valueAsNumber})}/>天提醒</label>}
+  </div>
+ </details>
+}
+
+export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ,doneState}:Props){
  const year=yearOf(job),min=year+'-01-01',max=year+'-12-31',fallback=iso(month,day,year);
- const canScope=!!(job.id&&occ?.start&&!ordinary(job.freq)&&job.freq!=='annual'&&!occ.part);
+ const canScope=!!(job.id&&occ&&(occ.start||occ.key.startsWith('p:'))&&!standalone(job.freq)&&!occ.part);
+ const pending=canScope&&occ&&!occ.start?+occ.key.slice(2):0;
+ const series=origin(job,all);
+ const limits=pending?bounds(series,pending):{min,max};
  const current=canScope&&occ?{...job,...occ.job,id:job.id,rev:job.rev,date:occ.start,end:occ.end}:job;
  const [j,set]=useState<Job>(current),[scope,setScope]=useState<Scope>(canScope?'one':'all'),[confirm,setConfirm]=useState(deleting);
  const [specific,openSpecific]=useState(false),[msg,tell]=useState(''),[changed,mark]=useState(false);
  const [edits,setEdits]=useState<FileEdits>(none);
  const hasEdits=!!(edits.added.length||edits.removed.length);
- const onlyFiles=!!j.id&&!changed&&hasEdits;
+ const [checked,setChecked]=useState<boolean>();
+ const showDone=(doneState!==undefined||!j.id)&&(standalone(j.freq)||scope==='one');
+ const initialDone=!!(j.id&&doneState&&standalone(j.freq)===standalone(job.freq));
+ const completed=showDone&&checked!==initialDone?checked:undefined;
+ const onlyFiles=!!j.id&&!changed&&completed===undefined&&hasEdits;
  const [material,setMaterial]=useState(!!current.file||current.unit!=='次');
  const attachmentBlock=useRef<HTMLDivElement>(null);
  useEffect(()=>{if(!focusFiles)return;const t=requestAnimationFrame(()=>{attachmentBlock.current?.scrollIntoView({block:'center'});attachmentBlock.current?.querySelector('button')?.focus({preventScroll:true})});return()=>cancelAnimationFrame(t)},[focusFiles]);
@@ -135,12 +181,13 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
  const selected=(value:Scope)=>{
   if(value===scope)return;
   if(hasEdits&&!window.confirm('切换范围会放弃未保存的附件改动，继续吗？'))return;
+  if(completed!==undefined&&!window.confirm('切换修改范围会放弃本次完成状态的修改，继续吗？'))return;
   if(value==='all'||scope==='all'){
    if(changed&&!window.confirm('切换修改范围会放弃当前未保存的修改，继续吗？'))return;
    const next=value==='all'?job:current;
    set(next);setMaterial(!!next.file||next.unit!=='次');drafts.current={};openSpecific(false);mark(false);
   }
-  setEdits(none());setScope(value);tell('');
+  setChecked(undefined);setEdits(none());setScope(value);tell('');
  };
  function change(key:Frequency,extra:Partial<Job>={}){
   if(key===f){update(extra);return}
@@ -148,7 +195,9 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
   drafts.current[f]=j;
   const prev=drafts.current[key],use=hasDay(key),day0=use?(prev?.date||j.date||(j.pendingMonth?'':fallback)):'';
   const day=Number((j.date||fallback).slice(-2));
+  if(!standalone(key))setChecked(undefined);
   update({kind,freq:key,rules:prev?.rules||[starters[key]],date:day0,end:use?(prev?.end||day0):'',
+   doneKeys:standalone(key)&&standalone(f)?j.doneKeys:prev?.doneKeys,
    pendingMonth:key==='unset'?(prev?prev.pendingMonth:Number(j.date?.slice(5,7))||month):undefined,
    months:key==='monthly'?prev?.months:undefined,
    overrides:prev?.overrides||{},day:prev?.day||day,tentative:prev?.tentative||false,
@@ -188,9 +237,17 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
  function duplicate(){
   if(hasEdits&&!window.confirm('复制工作时不会带入本机附件。放弃本次附件修改？'))return;
   setEdits(none());
-  const base=single?{...j,freq:'once' as const,rules:['once'],months:undefined,overrides:{},moves:undefined,exceptions:undefined}
+  const base=single?{...j,freq:j.date?'once' as const:'unset' as const,rules:[j.date?'once':'unset'],pendingMonth:!j.date&&span(series)===1?pending:undefined,months:undefined,overrides:{},moves:undefined,exceptions:undefined}
    :from?{...j,rules:['float'],overrides:{},moves:undefined,exceptions:undefined}:j;
-  update({...base,id:'',rev:0,title:base.title.slice(0,66)+'（副本）',parts:base.parts?.map(p=>({...p,id:crypto.randomUUID()}))});
+  const copy=structuredClone(base);
+  const clear=(v:Partial<Job>)=>{delete v.doneKeys;delete v.issued;delete v.due;delete v.remind};
+  clear(copy);
+  for(const group of [copy.exceptions,copy.moves])for(const row of Object.values(group||{})){
+   if(row.patch)clear(row.patch);
+   if(row.details)row.details=row.details.source!==undefined?{source:row.details.source}:undefined;
+  }
+  setChecked(undefined);
+  update({...copy,id:'',rev:0,doneKeys:undefined,issued:undefined,due:undefined,remind:undefined,title:base.title.slice(0,66)+'（副本）',parts:base.parts?.map(p=>({...p,id:crypto.randomUUID()}))});
   setScope('all');drafts.current={};
   requestAnimationFrame(()=>{title.current?.focus();title.current?.select()});
  }
@@ -199,7 +256,8 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
   if(onlyFiles){write(job,false,'all',edits,true);return}
   if(!j.title.trim())return tell('请填写事项名称');
   if(!ownerList.length)return tell('请选择负责人');
-  if((single||hasDay(f))&&(!j.date||j.date<min||j.date>max))return tell('请选择'+year+'年的日期');
+  if(j.issued&&j.due&&j.due<j.issued)return tell('截止日期不能早于发文日期');
+  if((single||hasDay(f))&&!(pending&&single&&!j.date)&&(!j.date||j.date<min||j.date>max))return tell('请选择'+year+'年的日期');
   if((single||hasDay(f))&&j.end&&j.end<j.date)return tell('结束日期不能早于开始日期');
   if(meeting){
    if(!!j.startTime!==!!j.endTime)return tell('请同时填写会议开始和结束时间');
@@ -216,11 +274,11 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
    [job.overrides,job.moves,job.exceptions].some(v=>v&&Object.keys(v).length)&&
    !window.confirm('更改重复规则会重新排期，原先单独调整的日期和内容可能丢失。继续保存吗？'))return;
   const result:Job={...j,title:j.title.trim(),body:j.body.trim(),file:j.file.trim(),parts:parts.length?parts:undefined,
-   who:ownerList[0],owners:ownerList.length>1?ownerList:undefined,
+   who:ownerList[0],owners:ownerList.length>1?ownerList:undefined,source:j.source?.trim()||undefined,
    date:single||hasDay(f)?j.date:'',end:single||hasDay(f)?j.end||j.date:'',
    startTime:meeting?j.startTime:undefined,endTime:meeting?j.endTime:undefined,
    place:meeting?j.place?.trim():undefined,url:meeting?j.url?.trim():undefined};
-  write(scope==='all'&&job.id&&job.id===result.id?changeSeriesValues(job,result):result,false,scope,edits);
+  write(scope==='all'&&job.id&&job.id===result.id?changeSeriesValues(job,result):result,false,scope,edits,false,completed);
  }
 
  const toggleOwner=(n:number)=>{
@@ -229,12 +287,12 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
  };
  const dated=planned.filter(x=>x.start);
  const activeScope=!!j.id&&canScope;
- const scopeControls=activeScope&&<div className="ed-block ed-scope">
+ const scopeControls=activeScope&&<div className={'ed-block ed-scope'+(pending?' ed-scopePending':'')}>
   <div className="ed-titlerow">
    <span className="ed-label">{confirm?'删除范围':'修改范围'}</span>
-   <span className="ed-occ"><Repeat2 size={16}/>{schedules[job.freq]} · {short(occ!.start)}</span>
+   <span className="ed-occ"><Repeat2 size={16}/>{schedules[job.freq]} · {pending?periodLabel(series,pending)+'待排期':short(occ!.start)}</span>
   </div>
-  <Segment choices={scopes} value={scope} label={confirm?'删除范围':'修改范围'} onChange={selected}/>
+  <Segment choices={pending?{one:scopes.one,all:scopes.all}:scopes} value={scope} label={confirm?'删除范围':'修改范围'} onChange={selected}/>
  </div>;
  const peopleTitle=meeting?'参会人员':'负责人';
  const canSplit=!single&&ordinary(f);
@@ -257,10 +315,14 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
    </fieldset>:<fieldset className="ed-fields" disabled={busy}>
     {offline&&<div className="ed-info">暂未连接，修改将保存在本机。</div>}
     {scopeControls}
-    <label className="ed-field ed-title">{meeting?'会议名称':'事项名称'}
-     <input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70}
+    <div className="ed-field ed-title">
+     <div className="ed-titlerow">
+      <label htmlFor="ed-taskName">{meeting?'会议名称':'事项名称'}</label>
+      {showDone&&<label className="ed-completion"><input type="checkbox" checked={checked??initialDone} onChange={e=>setChecked(e.target.checked)}/>{standalone(f)?'已完成':'本次已完成'}</label>}
+     </div>
+     <input id="ed-taskName" ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70}
       onChange={e=>update({title:e.target.value})}/>
-    </label>
+    </div>
     <label className="ed-field">{meeting?'会议安排':'工作内容'}
      <textarea rows={Math.min(6,Math.max(2,j.body.split("\n").length+Math.floor(j.body.length/48)))} maxLength={500}
       placeholder={meeting?'议程与参会要求':'填写工作内容'} value={j.body} onChange={e=>update({body:e.target.value})}/>
@@ -280,11 +342,11 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
       <Select label="所属月份" value={String(j.pendingMonth||0)} choices={monthChoices} onChange={v=>update({pendingMonth:+v||undefined})}/>
      </div>}
      {(single||hasDay(f))&&<div className="ed-split">
-      <label className="ed-field">开始日期<input type="date" required min={min} max={max} value={j.date} onChange={e=>{
+      <label className="ed-field">开始日期<input type="date" required={!(pending&&single)} min={single?limits.min:min} max={single?limits.max:max} value={j.date} onChange={e=>{
        const date=e.target.value;
        update({date,end:!date||!j.end||j.end===j.date||j.end<date?date:j.end,...(single?{}:{moves:undefined,exceptions:undefined})});
       }}/></label>
-      <label className="ed-field">结束日期<input type="date" min={j.date||min} max={max} value={j.end||j.date} onChange={e=>update({end:e.target.value||j.date})}/></label>
+      <label className="ed-field">结束日期<input type="date" disabled={!!(pending&&single&&!j.date)} min={j.date||min} max={max} value={j.end||j.date} onChange={e=>update({end:e.target.value||j.date})}/></label>
      </div>}
      {!single&&f==='weekly'&&<div className="ed-options ed-five" role="group" aria-label="每周安排">{options.weekly.map(key=>choice(key,'周'+'一二三四五六日'[+key-1]))}</div>}
      {!single&&f==='monthly'&&<>
@@ -346,8 +408,9 @@ export function Editor({focusFiles=false,team,savedFiles,fileError,job,all,month
       <label className="ed-field">线上会议链接<input type="url" maxLength={800} autoComplete="off" value={j.url||''} onChange={e=>update({url:e.target.value})} placeholder="https://"/></label>
      </div>
     </section>}
+    <TaskDetails key={scope+'-'+j.id} j={j} update={update}/>
     <div ref={attachmentBlock} className="ed-attachBlock">
-    <TaskFiles team={team} occ={canScope?occ:undefined} scope={scope} saved={j.id?savedFiles:[]} edits={edits} setEdits={setEdits} unavailable={fileError}/>
+    <TaskFiles team={team} occ={canScope&&!pending?occ:undefined} scope={scope} saved={j.id?savedFiles:[]} edits={edits} setEdits={setEdits} unavailable={fileError}/>
     </div>
     {(canSplit||showMaterials)&&<div className={'ed-more'+(hasParts||material?' is-open':'')}>
      {canSplit&&<Parts job={j} update={update} min={min} max={max}/>}

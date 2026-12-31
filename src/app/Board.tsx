@@ -2,7 +2,8 @@ import {useState,useEffect,useRef,useCallback,type DragEvent} from 'react';
 import {CalendarDays,Rows3,GripVertical,Search,Plus,ChevronDown,ChevronUp,Link2,Check,X,ChevronLeft,Menu,CalendarClock as Clock,Repeat2,BriefcaseBusiness,ArrowUpRight,RotateCcw,Ellipsis,Download,CalendarClock,Video,ChevronRight,ArrowDownUp} from 'lucide-react';
 import {PanelLeftClose,PanelLeftOpen,ArrowRight,Undo2,Paperclip,ShieldAlert} from 'lucide-react';
 import {Editor,Select,Panel,scopes} from './Editor';
-import {withoutDocs} from '@/lib/plan';
+import {Completion,Mark,ProgressList,ReminderCenter} from './Progress';
+import {withoutDocs,isDone,setDone} from '@/lib/plan';
 import {listFiles,commitFiles,type FileMeta} from './localVault';
 import {fileJob,belongs,type FileEdits} from './TaskFiles';
 import Calendar from './Calendar';
@@ -74,6 +75,11 @@ export default function Board({saved=''}:{saved?:string}={}){
  const pickRef=useRef<HTMLDivElement>(null),searchRef=useRef<HTMLInputElement>(null);
  const [y,m,d]=date.split('-').map(Number);
  const [which,setOcc]=useState<Occ|undefined>(),[moving,setMoving]=useState<{o:Occ;a:string;b:string}|null>(null);
+ const [previewStatus,preview]=useState<Job|null>(null);
+ const [askMember,promptMember]=useState(0);
+ const [progress,review]=useState('');
+ const [hideDone,hide]=useState(()=>{try{return localStorage.getItem('planner-hide-done')==='1'}catch{return false}});
+ const setHideDone=(value:boolean)=>{hide(value);try{localStorage.setItem('planner-hide-done',value?'1':'0')}catch{}};
  const [arrange,sort]=useState(false);
  const [p,person]=useState('all'),[f,frequency]=useState('all'),[q,query]=useState('');
  const [focusFiles,setFocusFiles]=useState(false);
@@ -215,7 +221,7 @@ export default function Board({saved=''}:{saved?:string}={}){
   {error&&link&&<button className="textBtn" onClick={retry}>重新连接</button>}
  </div></main>;
  const docsFor=(j:Job)=>files.filter(m=>m.jobId===fileJob(j.id));
- const everyJob=projected(data,itemsPending).map(withoutDocs),jobs=everyJob.filter(j=>yearOf(j)===y);
+ const everyJob=projected(data,itemsPending).map(j=>withoutDocs(previewStatus?.id===j.id?previewStatus:j)),jobs=everyJob.filter(j=>yearOf(j)===y);
  people.splice(0,people.length,...data.people);
  const copyTeamLink=async(short=false)=>{
   const address=location.origin+(short?location.pathname:pagePath(tab,date,scale)+'#'+link);
@@ -240,7 +246,7 @@ export default function Board({saved=''}:{saved?:string}={}){
  const [from,to]=windowOf(date,scale);
  const windowed=scale!=='年';
  const qstr=q.trim().toLowerCase();
- const byKindAndText=(j:Job,slot?:Occ)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...docsFor(j).filter(m=>!slot||belongs(m,slot)).map(m=>m.name),...ownerIds(j).map(i=>ownerName(i)),...(j.parts||[]).map(t=>t.title),...timing(j,everyJob)].join(' ').toLowerCase().includes(qstr));
+ const byKindAndText=(j:Job,slot?:Occ)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,j.source,...docsFor(j).filter(m=>!slot||belongs(m,slot)).map(m=>m.name),...ownerIds(j).map(i=>ownerName(i)),...(j.parts||[]).map(t=>t.title),...timing(j,everyJob)].join(' ').toLowerCase().includes(qstr));
  const matches=(j:Job,slot?:Occ)=>(p==='all'||ownerIds(j).includes(+p))&&byKindAndText(j,slot);
  const inView=(o:Occ)=>o.start?o.start<=to&&o.end>=from:o.key==='unset'||months.some(a=>iso(a,days(a,y).length,y)>=from&&iso(a,1,y)<=to&&o.key==='p:'+period(origin(o.job,all),a));
  const source=all.map(j=>{
@@ -248,14 +254,18 @@ export default function Board({saved=''}:{saved?:string}={}){
    const instances=slots.filter(inView);
    return {j,slots,instances};
  });
+ const done=(o:Occ)=>isDone(o.job,o);
+ const keep=(o:Occ)=>!hideDone||!done(o);
+ const forPart=(job:Job,part:NonNullable<Job['parts']>[number]):Occ=>({job,part,start:part.date,end:part.end||part.date,key:'part:'+part.id});
  const groups=source.map(({j,slots,instances})=>{
-  const validSlots=slots.filter(o=>matches(o.job,o));
-  const matching=instances.filter(o=>matches(o.job,o));
-  const parts=(j.parts||[]).filter(t=>(p==='all'||t.who===+p)&&(!t.date?(!j.pendingMonth||instances.length>0):t.date<=to&&(t.end||t.date)>=from));
+  const validSlots=slots.filter(o=>keep(o)&&matches(o.job,o));
+  const total=instances.filter(o=>matches(o.job,o));
+  const matching=total.filter(keep);
+  const parts=(j.parts||[]).filter(t=>keep(forPart(j,t))&&(p==='all'||t.who===+p)&&(!t.date?(!j.pendingMonth||instances.length>0):t.date<=to&&(t.end||t.date)>=from));
   const show=matching.length>0||(matches(j)&&parts.length>0);
   const active=matching.some(o=>o.start)||parts.some(t=>t.date);
   const group=active?kindOf(j):'waiting' as const;
-  return {j,parts,instances:matching,show,group,validSlots}
+  return {j,parts,instances:matching,total,show,group,validSlots}
  });
  const filtered=groups.filter(o=>o.show);
  if(!order.rows.length&&windowed)filtered.sort((a,b)=>(a.instances.find(v=>v.start)?.start||'z').localeCompare(b.instances.find(v=>v.start)?.start||'z'));
@@ -268,12 +278,12 @@ export default function Board({saved=''}:{saved?:string}={}){
   const hi=scale==='周'?to:addDays(to,6-wd(m,+to.slice(8),y));
   for(const j of everyJob){
    if(yearOf(j)===y||yearOf(j)<+lo.slice(0,4)||yearOf(j)>+hi.slice(0,4))continue;
-   const adjacent=occurrences(j,everyJob).filter(o=>o.start&&o.start<=hi&&o.end>=lo&&matches(o.job,o));
+   const adjacent=occurrences(j,everyJob).filter(o=>o.start&&o.start<=hi&&o.end>=lo&&keep(o)&&matches(o.job,o));
    if(adjacent.length||matches(j)&&j.parts?.length)calendarJobs.push(j);
    events.push(...adjacent);
   }
  }
- const tally=(i:number)=>source.filter(g=>g.instances.some(o=>byKindAndText(o.job,o)&&ownerIds(o.job).includes(i))).length;
+ const tally=(i:number)=>source.filter(g=>g.instances.some(o=>keep(o)&&byKindAndText(o.job,o)&&ownerIds(o.job).includes(i))).length;
  const visibleOwners=p===String(UNASSIGNED)||tally(UNASSIGNED)>0?ownerOptions:personOrder;
  const toggled=(state:string[],key:string)=>state.includes(key)?state.filter(k=>k!==key):[...state,key];
  const resetFilters=()=>{clear();collapse([])};
@@ -281,6 +291,18 @@ export default function Board({saved=''}:{saved?:string}={}){
  const selectPerson=(v:string)=>{person(p===v?'all':v);setNav(false);collapse([])};
  const chooseKind=(v:string)=>{frequency(f===v?'all':v);setNav(false);collapse([])};
  const changed=p!=='all'||f!=='all'||!!qstr;
+ const periods=groups.flatMap(g=>g.total),completed=periods.filter(done).length;
+ const currentList=filtered.find(g=>g.j.id===progress);
+ const toggle=(o:Occ)=>{
+  const j=everyJob.find(x=>x.id===o.job.id);
+  if(locked.current||!j)return;
+  if(j.rev!==o.job.rev||forks.some(g=>g[0].id===j.id)){notify('该事项有更新，请核对后再标记');return}
+  const job=setDone(j,o,!isDone(j,o));
+  const prior=itemsPending.find(c=>c.job.id===j.id)?.key||'';
+  if(hideDone&&progress===j.id&&currentList?.instances.length===1)review('');
+  preview(job);
+  void run({job,del:false,prior}).finally(()=>preview(null));
+ };
  const weekCaption=from.slice(0,7)===to.slice(0,7)?short(from).slice(0,-1)+'–'+(+to.slice(8))+'日':tip(from,to);
  const weekCompact=from.slice(0,7)===to.slice(0,7)?weekCaption:from.slice(5).replace('-','/')+'–'+to.slice(5).replace('-','/');
  const caption=scale==='年'?y+'年':scale==='月'?y+'年'+m+'月':scale==='季'?y+'年 · 第'+'一二三四'[Math.floor((m-1)/3)]+'季度':weekCaption;
@@ -300,7 +322,7 @@ export default function Board({saved=''}:{saved?:string}={}){
   if(locked.current)return;
   if(forks.some(g=>g[0].id===j.id)){notify('请先在页面上方核对不同版本');window.scrollTo({top:0,behavior:'smooth'});return}
   setFocusFiles(filesFirst);
-  setOcc(o?.start&&!o.part?o:undefined);selected.current=itemsPending.find(c=>c.job.id===j.id)?.key||'';
+  setOcc(o&&!o.part?o:undefined);selected.current=itemsPending.find(c=>c.job.id===j.id)?.key||'';
   setDeleting(del);err('');show(everyJob.find(v=>v.id===j.id)||j);
  };
  const moveRow=(j:Job,delta:number)=>{const i=ids.indexOf(j.id);setLayout({...order,rows:[...move(ids,i,i+delta),...order.rows.filter(k=>!ids.includes(k))]})};
@@ -315,13 +337,17 @@ export default function Board({saved=''}:{saved?:string}={}){
   const monthly=!s&&kind==='routine';
   edit({...j,kind,freq:monthly?'monthly':'once',rules:[monthly?'first':'once'],date:a});
  };
- const write=async(j:Job,del=false,scope:Scope='all',edits?:FileEdits,localOnly=false)=>{
+ const write=async(j:Job,del=false,scope:Scope='all',edits?:FileEdits,localOnly=false,completedChange?:boolean)=>{
   if(locked.current)return;
   const fresh=!j.id;
   const localChange=!!edits&&(edits.added.length>0||edits.removed.length>0);
   const scoped=scope!=='all'&&panel&&which&&j.id&&panel.id===j.id;
   try{
    let next=scoped&&panel&&which?changeOcc(panel,which,j.date,j.end||j.date,scope,del,j):j;
+   if(completedChange!==undefined&&!del){
+    const selectedSlot=(!fresh&&which)||occurrences(next,everyJob)[0];
+    if(selectedSlot&&(which||['once','annual','unset'].includes(next.freq)))next=setDone(next,selectedSlot,completedChange);
+   }
    if(!validate(next)&&!localOnly){err('请核对事项的负责人及起止时间');return}
    if(fresh&&localChange){
     if(everyJob.some(t=>sameJob(next,t))){err('已有相同的工作，请在原事项内添加附件。');return}
@@ -337,6 +363,7 @@ export default function Board({saved=''}:{saved?:string}={}){
    }
    const result=await run({job:next,del:del&&!scoped,prior:fresh?'':selected.current});
    if(!result)return;
+   if(!del&&j.due&&j.remind!=null&&!completedChange&&(!panel||j.remind!==(which?.job||panel).remind||j.due!==(which?.job||panel).due))promptMember(v=>v+1);
    if(!del&&fresh){
     if(!matches(j))resetFilters();
     if(['once','annual'].includes(j.freq)&&j.date){changeDate(j.date);collapse([])}
@@ -391,12 +418,12 @@ export default function Board({saved=''}:{saved?:string}={}){
   else setMoving({o,a,b})
  }};
 
- const cell=(j:Job,c:Col,instances:Occ[],docs:FileMeta[])=>{
+ const cell=(j:Job,c:Col,instances:Occ[],docs:FileMeta[],total:Occ[])=>{
   const item=instances.length===1?instances[0].job:j;
   const n=j.parts?.length;
   const openItem=()=>edit(j,false,instances.length===1?instances[0]:undefined);
   if(c==='title'){
-   return <div className="titleLine">{!!n&&<button className="openParts" aria-label={(expanded.includes(j.id)?'收起':'展开')+j.title+'的分工'} aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={openItem}>{item.title}{!!n&&<span className="subCount">{n} 项分工</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button>
+   return <div className="titleLine">{!!total.length&&<Mark done={total.every(done)} mixed={total.some(done)} label={item.title} action={()=>total.length>1?review(j.id):toggle(total[0])} grouped={total.length>1} busy={busy}/>}{!!n&&<button className="openParts" aria-label={(expanded.includes(j.id)?'收起':'展开')+j.title+'的分工'} aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={openItem}><span className="jobName">{item.title}</span>{!!n&&<span className="subCount">{n} 项分工</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button>
     {!!docs.length&&<button type="button" className="localFileCount" aria-label={'查看'+item.title+'的'+docs.length+'个本机附件'} title={docs.map(x=>x.name).join('、')} onClick={()=>edit(j,false,instances.length===1?instances[0]:undefined,true)}><Paperclip size={14}/>{docs.length}</button>}
    </div>;
   }
@@ -409,8 +436,8 @@ export default function Board({saved=''}:{saved?:string}={}){
   return <button className="when" onClick={openItem} aria-label={j.title+'工作时间'}><span>{when}</span>{desc&&<span>{desc}</span>}</button>
  };
  const grid='30px '+order.cols.map(c=>sizes[c]).join(' ')+' 86px';
- const table=<section className="planTable" role="table" aria-label="工作计划">
- <div role="row" style={{gridTemplateColumns:grid}} className="row headings"><span/>{order.cols.map(c=><div role="columnheader" draggable key={c} onDragStart={e=>start(e,'col',c)} onDragOver={e=>transfer(e,'col',c)} onDrop={e=>transfer(e,'col',c,true)} onDragEnd={end} className={mark===c?'marked':''}>{cols[c]}</div>)}<div className="number" role="columnheader">{{'年':'全年','季':'季度','月':'本月','周':'本周'}[scale]}计划</div></div>
+ const table=<><div className="progressSummary"><span>工作进度</span><progress max={periods.length||1} value={completed}/><b>{completed} / {periods.length}</b></div><section className="planTable" role="table" aria-label="工作计划">
+ <div role="row" style={{gridTemplateColumns:grid}} className="row headings"><span/>{order.cols.map(c=><div role="columnheader" draggable key={c} onDragStart={e=>start(e,'col',c)} onDragOver={e=>transfer(e,'col',c)} onDrop={e=>transfer(e,'col',c,true)} onDragEnd={end} className={mark===c?'marked':''}>{cols[c]}</div>)}<div className="number" role="columnheader">完成情况</div></div>
  {orderKinds.map(g=>{
   const rows=filtered.filter(r=>r.group===g);
   if(!rows.length)return null;
@@ -418,25 +445,27 @@ export default function Board({saved=''}:{saved?:string}={}){
   return <section className="collection" data-kind={g} key={g} role="rowgroup">
    <button className="groupHeading" onClick={()=>collapse(toggled(fold,g))} aria-expanded={!fold.includes(g)}>
    <ChevronRight size={16}/><Icon size={16}/>{labels[g]}<span>{rows.length}</span></button>
-   {!fold.includes(g)&&rows.map(({j,instances,parts})=>{
+   {!fold.includes(g)&&rows.map(({j,instances,parts,total})=>{
     const docs=docsFor(j).filter(m=>!m.slot||instances.some(o=>belongs(m,o)));
-    return <div key={j.id} className="taskLine">
+    return <div key={j.id} className={'taskLine'+(total.length&&total.every(done)?' finished':'')}>
     <div role="row" className={'row dataRow'+(mark===j.id?' over':'')} style={{gridTemplateColumns:grid}} onDragOver={e=>transfer(e,'row',j.id)} onDrop={e=>transfer(e,'row',j.id,true)} onClick={e=>{if(!(e.target as HTMLElement).closest('a,button,.grip'))edit(j,false,instances.length===1?instances[0]:undefined)}}>
     <div className="grip" draggable onDragStart={e=>start(e,'row',j.id)} onDragEnd={end} title="拖动调整顺序"><GripVertical size={17}/></div>
-     {order.cols.map(c=><div role="cell" key={c} className={'cell '+c}>{cell(j,c,instances,docs)}</div>)}
-    <div className="number cell" role="cell">{g==='waiting'?'—':<><b>{instances.length}</b> {j.unit}</>}</div>
+     {order.cols.map(c=><div role="cell" key={c} className={'cell '+c}>{cell(j,c,instances,docs,total)}</div>)}
+    <div className="number cell" role="cell"><Completion slots={total} open={()=>review(j.id)}/></div>
     {arrange&&<div className="rowMove"><button aria-label="上移事项" onClick={()=>moveRow(j,-1)} disabled={ids[0]===j.id}><ChevronUp size={18}/></button><button aria-label="下移事项" onClick={()=>moveRow(j,1)} disabled={ids[ids.length-1]===j.id}><ChevronDown size={18}/></button></div>}
     </div>
-    {expanded.includes(j.id)&&<div className="subItems">{parts.map(t=><button key={t.id} onClick={()=>edit(j)}><i style={tint(t.who)}/><strong>{t.title}</strong><span>{tip(t.date,t.end)}</span><span>{ownerName(t.who)}</span></button>)}{!parts.length&&<button onClick={()=>edit(j)}>查看全部分工<ArrowUpRight size={14}/></button>}</div>}
+    {expanded.includes(j.id)&&<div className="subItems">{parts.map(t=>{const o=forPart(j,t);return <div key={t.id} className={'prPart'+(done(o)?' finished':'')}><Mark done={done(o)} label={t.title} busy={busy} action={()=>toggle(o)}/><button onClick={()=>edit(j)}><i style={tint(t.who)}/><strong>{t.title}</strong><span>{tip(t.date,t.end)}</span><span>{ownerName(t.who)}</span></button></div>})}{!parts.length&&<button onClick={()=>edit(j)}>查看全部分工<ArrowUpRight size={14}/></button>}</div>}
    </div>})}
   </section>
  })}
  {!list.length&&<div className="empty"><CalendarClock size={30}/>{changed?'没有符合条件的工作':'这段时间暂无安排'}{changed?<button onClick={resetFilters}>清除筛选</button>:<button onClick={()=>create()} disabled={busy}><Plus size={16}/>添加工作</button>}</div>}
- </section>;
+ </section></>;
  const navLinks=<nav aria-label="切换视图">{[1,0].map(i=>{const Icon=i?CalendarDays:Rows3;return <button key={i} data-view={i?'calendar':'list'} aria-pressed={tab===i} onClick={()=>chooseView(i)}><Icon size={19}/>{i?'工作日历':'工作计划'}</button>})}</nav>;
  const controls=<div className="cl-switch" role="group" aria-label="时间范围">
  {(tab?['年','月','周']:['年','季','月','周']).map(u=><button key={u} aria-pressed={scale===u} onClick={()=>{setScale(u as Scale);collapse([])}}>{u}</button>)}
  </div>;
+ const singlePanelSlot=panel&&['once','annual','unset'].includes(panel.freq)?occurrences(panel,everyJob)[0]:undefined;
+ const editSlot=which||singlePanelSlot;
  const account=<div className="account"><SyncStatus online={online} syncing={syncing||busy} count={itemsPending.length+forks.length} retry={retry}/><button className="teamLink" onClick={()=>void copyTeamLink()} aria-label="复制协作链接" title="复制协作链接，拿到链接的人都能编辑"><Link2 size={18}/></button></div>;
  return <>
  <div className={'desk'+(wide?' wide':'')}>
@@ -460,6 +489,10 @@ export default function Board({saved=''}:{saved?:string}={}){
    <div className="viewHeading">
    <button className="railToggle" type="button" onClick={setWide} title={wide?'展开侧栏':'收起侧栏'} aria-label={wide?'展开侧栏':'收起侧栏'} aria-expanded={!wide}>{wide?<PanelLeftOpen size={20}/>:<PanelLeftClose size={20}/>}</button>
     <span>{tab?'工作日历':'工作计划'}</span><span className="viewTotal">{list.length} 项</span>
+   </div>
+   <div className="progressTools">
+    <label><input checked={hideDone} onChange={e=>setHideDone(e.target.checked)} type="checkbox"/>隐藏已完成</label>
+    <ReminderCenter team={link} prompt={askMember} all={everyJob} paused={!!(panel||moving||currentList||busy||syncing||nav||picker||pop||forks.length)} openTask={(o,group)=>edit(o.job,false,group?undefined:o)}/>
    </div>
    <div className="securityNote" role="note"><ShieldAlert size={17} aria-hidden="true"/><span>请严格遵守保密规定，严禁上传、发布或存储涉密信息。</span></div>
   </div>
@@ -485,7 +518,7 @@ export default function Board({saved=''}:{saved?:string}={}){
  <div className="popAnchor" ref={popover}>
   <button className="config" title="更多操作" aria-label="更多操作" aria-expanded={pop} onClick={()=>open(!pop)}><Ellipsis size={20}/></button>
   {pop&&<div className="popover" role="group" aria-label="更多操作">
-   <button onClick={()=>{open(false);try{exportSheet(list,all,y)}catch{notify('未能导出，请重试')}}} disabled={!list.length}><Download/>导出当前计划</button>
+   <button onClick={()=>{open(false);try{exportSheet(list,all,y,new Map(filtered.map(g=>[g.j.id,g.total])))}catch{notify('未能导出，请重试')}}} disabled={!list.length}><Download/>导出当前计划</button>
    {tab===0&&<><button onClick={()=>{open(false);sort(!arrange)}}><ArrowDownUp/>{arrange?'完成排列':'调整排列'}</button>{(order.rows.length>0||order.cols.join()!==standard.join())&&<button onClick={()=>{open(false);setLayout({cols:standard,rows:[]})}}><RotateCcw/>恢复默认排序</button>}</>}
    <button className="insideMobile" onClick={()=>{open(false);void copyTeamLink()}}><Link2/>复制协作链接</button>
    <button onClick={()=>{open(false);void copyTeamLink(true)}}><Link2/>复制短网址</button>
@@ -518,10 +551,11 @@ export default function Board({saved=''}:{saved?:string}={}){
  {arrange&&!tab&&<div className="sortbox">{order.cols.map((c,i)=><div key={c}>{cols[c]}<button aria-label={cols[c]+'左移'} disabled={i===0} onClick={()=>setLayout({...order,cols:move(order.cols,i,i-1)})}><ChevronUp size={15}/></button><button aria-label={cols[c]+'右移'} disabled={i===3} onClick={()=>setLayout({...order,cols:move(order.cols,i,i+1)})}><ChevronDown size={15}/></button></div>)}<button onClick={()=>sort(false)}>完成</button></div>}
  {error&&!panel&&!moving&&<div className="warning" role="alert">{error} <button onClick={retry}>重新载入</button></div>}
 
-  <div className="surface">{tab?<Calendar {...vp} onFiles={o=>edit(o.job,false,o,true)} hasFiles={o=>docsFor(o.job).some(m=>belongs(m,o))} traySlot={traySlot} unit={scale==='季'?'月':scale} setUnit={setScale} owner={p} filterActive={changed} reset={resetFilters}/>:table}</div>
+  <div className="surface">{tab?<Calendar {...vp} isDone={done} onToggle={toggle} hideDone={hideDone} onFiles={o=>edit(o.job,false,o,true)} hasFiles={o=>docsFor(o.job).some(m=>belongs(m,o))} traySlot={traySlot} unit={scale==='季'?'月':scale} setUnit={setScale} owner={p} filterActive={changed} reset={resetFilters}/>:table}</div>
  </main>
  </div>
-  {panel&&<Editor key={panel.id} focusFiles={focusFiles} team={link} savedFiles={docsFor(panel)} fileError={fileError} deleting={deleting} offline={!online&&!syncing} job={panel} all={yearOf(panel)===y?all:everyJob.filter(j=>yearOf(j)===yearOf(panel))} month={which?.start?+which.start.slice(5,7):m} day={which?.start?+which.start.slice(8):d} write={write} close={close} busy={busy} error={error} occ={which}/>}
+  {currentList&&!panel&&<ProgressList title={currentList.j.title} entries={currentList.instances} total={currentList.total} all={everyJob} busy={busy} toggle={toggle} error={error} close={()=>review('')} edit={o=>{review('');edit(o.job,false,o)}}/>}
+  {panel&&<Editor key={panel.id} doneState={!panel.id?false:editSlot?isDone(panel,editSlot):undefined} focusFiles={focusFiles} team={link} savedFiles={docsFor(panel)} fileError={fileError} deleting={deleting} offline={!online&&!syncing} job={panel} all={yearOf(panel)===y?all:everyJob.filter(j=>yearOf(j)===yearOf(panel))} month={which?.start?+which.start.slice(5,7):m} day={which?.start?+which.start.slice(8):d} write={write} close={close} busy={busy} error={error} occ={which}/>}
  {moving&&<Panel heading="调整重复安排" close={close}><div className="moveDialog"><h3>{moving.o.job.title}</h3>
  <div className="moveDates"><span>{tip(moving.o.start,moving.o.end)}</span><ArrowRight size={20}/><b>{tip(moving.a,moving.b)}</b></div>
  {(['one','future','all'] as Scope[]).map(s=><button type="button" key={s} disabled={busy} onClick={()=>applyMove(moving.o,moving.a,moving.b,s)}>{scopes[s]}<ChevronRight size={17}/></button>)}{error&&<p role="alert">{error}</p>}</div></Panel>}

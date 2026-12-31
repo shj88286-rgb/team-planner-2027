@@ -68,8 +68,8 @@ function pack(list:Occ[],first:string,last:string) {
   return {item,start,end,row};
  });
 }
-type CalendarProps=ViewProps & {onFiles?:(o:Occ)=>void;hasFiles?:(o:Occ)=>boolean;unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void;traySlot?:HTMLElement|null};
-export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset,traySlot}:CalendarProps) {
+type CalendarProps=ViewProps & {isDone:(o:Occ)=>boolean;onToggle:(o:Occ)=>void;hideDone:boolean;onFiles?:(o:Occ)=>void;hasFiles?:(o:Occ)=>boolean;unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void;traySlot?:HTMLElement|null};
+export default function Calendar({isDone,onToggle,hideDone,onFiles,hasFiles,jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset,traySlot}:CalendarProps) {
  const [tray,setTray]=useState(false);
  const [compact,setCompact]=useState(()=>typeof window!=='undefined'&&window.matchMedia(compactScreen).matches);
  const [zoom,setZoom]=useState(''),[pick,setPick]=useState(''), [preview,setPreview]=useState<Preview|null>(null);
@@ -93,7 +93,7 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
  useEffect(()=>{moving.current=null;setPreview(null);setPick('');setZoom('');setTray(false)},[date,unit,owner,compact]);
  const {planned,waiting,undated,index}=useMemo(()=>{
   const sub:Occ[]=jobs.flatMap(job=>(job.parts||[]).map(part=>({job,part,key:'part:'+part.id,start:part.date,end:part.end||part.date})));
-  const details=sub.filter(o=>owner==='all'||o.part?.who===+owner);
+  const details=sub.filter(o=>(owner==='all'||o.part?.who===+owner)&&(!hideDone||!isDone(o)));
   // A parent occupies one lane. A dated subtask also gets a lane when its parent has no dates.
   const orphan=details.filter(o=>o.start&&!events.some(a=>a.job.id===o.job.id&&a.start&&a.start<=o.start&&a.end>=o.end));
   const planned=[...events,...orphan].filter(o=>o.start&&o.start<=rangeEnd&&o.end>=rangeStart).sort(sortEvents);
@@ -109,7 +109,7 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
    }
   }
   return {planned,waiting,undated,index};
- },[jobs,events,m,y,owner,rangeStart,rangeEnd]);
+ },[jobs,events,m,y,owner,rangeStart,rangeEnd,hideDone,isDone]);
  const packed=useMemo(()=>unit==='年'?[]:nums(rows).map(r=>{
   const week=addDays(displayFirst,7*r),end=addDays(week,6),bars=pack(planned,week,end);
   const peak=bars.reduce((v,b)=>Math.max(v,b.row+1),1);
@@ -193,19 +193,35 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
   hover(a);
  };
  const hit=(s:string)=>preview&&!preview.invalid&&preview.start<=s&&preview.end>=s;
- const partsOn=(o:Occ,s:string)=>(o.part?[]:(o.job.parts||[]).filter(p=>p.date&&p.date<=s&&(p.end||p.date)>=s&&(owner==='all'||+owner===p.who)));
+ // Keep the checkbox separate from the edit/drag button so checking a task never moves it.
+ const check=(o:Occ,style?:CSSProperties)=>{
+  const done=isDone(o),action=(done?'取消完成':'标为完成')+' · '+label(o);
+  return <label className="cl-check" title={action} style={style}>
+   <input type="checkbox" aria-label={action} checked={done} disabled={busy} onChange={()=>{setPick('');onToggle(o)}}/>
+  </label>
+ };
+ const partsOn=(o:Occ,s:string):Occ[]=>o.part?[]:(o.job.parts||[])
+  .filter(p=>p.date&&p.date<=s&&(p.end||p.date)>=s&&(owner==='all'||+owner===p.who))
+  .map(part=>({job:o.job,part,key:'part:'+part.id,start:part.date,end:part.end||part.date}))
+  .filter(t=>!hideDone||!isDone(t));
  const agenda=(s:string,mobile=false)=><div className={'cl-agenda'+(mobile?' cl-slim':'')+(hit(s)?' cl-hit':'')} key={s}
    data-cal-date={mobile?s:undefined} style={{'--hit':preview?.tone} as CSSProperties}>
   <header><strong>{dateLabel(s)}　周{weeks[dayInfo(s).w]}</strong>
   <button aria-label={(selected?'排到':'新增')+dateLabel(s)+(selected?'':'事项')} onClick={()=>create(s)}><Plus size={16}/>{selected?'排到当天':'新增'}</button>
   {!mobile&&<button aria-label="关闭" onClick={()=>setZoom('')}><X size={18}/></button>}</header>
-  <div>{(index.get(s)||[]).map(o=><button key={idFor(o)} data-owner-count={ownerCount(o)} style={paint(o)} title={label(o)} onClick={()=>open(o)}
+  <div>{(index.get(s)||[]).map(o=><Fragment key={idFor(o)}><div className="cl-job">{check(o)}<button data-owner-count={ownerCount(o)} data-done={isDone(o)||undefined} style={paint(o)} title={label(o)} onClick={()=>open(o)}
    onPointerDown={mobile?e=>{if((e.target as Element).closest('[data-handle]'))begin(e,o,s)}:undefined}>
    {mobile&&<span className="cl-grip" data-handle="move" title="拖动改期"><GripVertical size={17}/></span>}
    <span><b>{meetings(o)&&<Video size={15}/>}{title(o)}</b><span>{[time(o),o.start!==o.end&&span(o.start,o.end),names(o),o.job.place].filter(Boolean).join(' · ')}</span>
-   {partsOn(o,s).map(t=><span key={t.id} className="cl-task"><i style={{background:color(t.who)}}/>{ownerName(t.who)} · {t.title}</span>)}</span>
+   </span>
    {mobile&&s===o.end?<span className="cl-grip" data-handle="end" title="拖动调整结束日期"><ChevronRight size={16}/></span>:<ChevronRight size={16}/>}
-  </button>)}
+  </button></div>
+   {partsOn(o,s).map(t=><div key={idFor(t)} className="cl-job cl-subjob">{check(t)}
+    <button data-owner-count={1} data-done={isDone(t)||undefined} style={paint(t)} title={label(t)} onClick={()=>open(t)}>
+     <b>{names(t)} · {title(t)}</b><ChevronRight size={15}/>
+    </button>
+   </div>)}
+  </Fragment>)}
   {!index.get(s)?.length&&<button className="cl-clear" onClick={()=>create(s)}>{dayInfo(s).rest?'休息日':'暂无安排'}</button>}</div>
  </div>;
 
@@ -231,8 +247,11 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
    })}
    {bars.map(({item:o,start:i,end:j,row})=>{
     const left=o.start<week,right=o.end>end,wide=j>i;
-    return <button key={idFor(o)} aria-label={label(o)} title={label(o)} className={'cl-bar'+(left?' cl-from':'')+(right?' cl-to':'')+(wide?' cl-wide':'')+(kindOf(o.job)==='urgent'?' cl-urgent':'')}
-     data-owner-count={ownerCount(o)} style={{...paint(o),gridColumn:(i+1)+' / '+(j+2),gridRow:row+2}}
+    const position={gridColumn:(i+1)+' / '+(j+2),gridRow:row+2};
+    return <Fragment key={idFor(o)}>
+    {!compact&&check(o,position)}
+    <button aria-label={label(o)} title={label(o)} className={'cl-bar'+(left?' cl-from':'')+(right?' cl-to':'')+(wide?' cl-wide':'')+(kindOf(o.job)==='urgent'?' cl-urgent':'')}
+     data-owner-count={ownerCount(o)} data-done={isDone(o)||undefined} style={{...paint(o),...position}}
      data-source={preview?.item===o||undefined} onClick={e=>{
       if(onFiles&&(e.target as Element).closest('.localClip')){setZoom('');setPick('');onFiles(o)}else open(o)
      }} onPointerDown={e=>{if(!(e.target as Element).closest('.localClip'))begin(e,o)}}>
@@ -241,7 +260,7 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
      <span className="cl-owners">{names(o)}</span>
      {isWeek&&!wide&&o.job.place&&<span className="cl-place">{o.job.place}</span>}
      {!right&&<span className="cl-handle" data-handle="end"/>}
-    </button>
+    </button></Fragment>
    })}
    {overflow.map((v,i)=>v>0&&<button key={i} className="cl-more" style={{gridColumn:i+1,gridRow:shown+2}}
     aria-label={dateLabel(addDays(week,i))+'还有'+v+'项，查看全部'} aria-haspopup="dialog" onClick={()=>setZoom(addDays(week,i))}>+{v} 项</button>)}
@@ -256,12 +275,12 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
     <div className="cl-mini">
      {weeks.map(x=><span key={x}>{x}</span>)}
      {days(k,y).map(day=>{
-      const s=iso(k,day,y),info=dayInfo(s),list=index.get(s)||[],load=list.filter(o=>o.job.freq!=='daily').length;
-      const team=list.find(o=>ownerCount(o)>1);
-      const label=short(s)+(list.length?'\n'+list.map(o=>[time(o),title(o),names(o)].filter(Boolean).join(' ')).join('\n'):'');
-      return <button key={day} style={day===1?{gridColumnStart:info.w+1}:undefined} className={'cl-heat'+Math.min(4,load)+(info.rest?' cl-rest':'')+(s===now?' cl-current':'')}
+      const s=iso(k,day,y),info=dayInfo(s),list=index.get(s)||[],active=list.filter(o=>!isDone(o));
+      const load=active.filter(o=>o.job.freq!=='daily').length,team=active.find(o=>ownerCount(o)>1);
+      const label=short(s)+(list.length?'\n'+list.map(o=>[isDone(o)&&'已完成',time(o),title(o),names(o)].filter(Boolean).join(' ')).join('\n'):'');
+      return <button key={day} style={day===1?{gridColumnStart:info.w+1}:undefined} className={'cl-heat'+Math.min(4,load)+(info.rest?' cl-rest':'')+(s===now?' cl-current':'')+(list.length&&!active.length?' cl-finished':'')}
        title={label} aria-label={label} onClick={()=>{go(s);setUnit('月')}}>
-       {day}{list.some(meetings)&&<i/>}{team?<span className="sharedDay" style={{background:bands(users(team).map(color))}}/>:!load&&list.length>0&&<span className="dailyDot" style={{background:tone(list[0])}}/>}
+       {day}{active.some(meetings)&&<i/>}{team?<span className="sharedDay" style={{background:bands(users(team).map(color))}}/>:!load&&active.length>0&&<span className="dailyDot" style={{background:tone(active[0])}}/>}
       </button>
      })}
     </div>
@@ -281,8 +300,8 @@ export default function Calendar({onFiles,hasFiles,jobs,events,date,onDate,onEdi
     {filterActive&&!waiting.length&&!planned.length&&<div className="cl-nomatch">没有符合条件的工作 <button onClick={reset}>清除筛选</button></div>}
    {unit==='年'?drawYear():<>
     {tray&&waiting.length>0&&<div className="cl-tray">
-     {waiting.map(o=><button key={idFor(o)} aria-pressed={selected===o} data-owner-count={ownerCount(o)} style={paint(o)} onPointerDown={e=>begin(e,o,'')}
-      onClick={()=>setPick(selected===o?'':idFor(o))} title={label(o)}><GripVertical size={14}/>{title(o)}<span>{names(o)}</span></button>)}
+     {waiting.map(o=><div className="cl-job" key={idFor(o)}>{check(o)}<button aria-pressed={selected===o} data-owner-count={ownerCount(o)} data-done={isDone(o)||undefined} style={paint(o)} onPointerDown={e=>begin(e,o,'')}
+      onClick={()=>setPick(selected===o?'':idFor(o))} title={label(o)}><GripVertical size={14}/><b>{title(o)}</b><span>{names(o)}</span></button></div>)}
      {selected&&<button className="cl-cancel" onClick={()=>setPick('')}>请选择日期 <X size={14}/></button>}
     </div>}
     {(!isWeek||!compact)&&<div className="cl-grid" style={{'--weeks':rows} as CSSProperties}>

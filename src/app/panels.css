@@ -64,6 +64,7 @@ dialog.ed-drawer:focus,.ed-surface:focus{outline:0}
 .ed-surface .ed-segments button[aria-pressed=true]{background:white;color:var(--ed-accent);font-weight:650;box-shadow:0 1px 4px #173e691a,0 0 0 1px #dbe5f1}
 .ed-scope{padding-bottom:20px;border-bottom:1px solid var(--ed-line)}
 .ed-scope .ed-segments{grid-template-columns:1fr 1fr 1.38fr}
+.ed-scopePending .ed-segments{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ed-scope .ed-segments button[aria-pressed=true]{color:white;background:var(--ed-accent);box-shadow:none}
 .ed-occ{gap:6px;color:var(--ed-muted);font-size:.9rem;font-weight:500}
 .ed-options.ed-two{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -168,6 +169,20 @@ dialog.ed-drawer:focus,.ed-surface:focus{outline:0}
 .ed-error{color:#9f3139;flex-basis:100%;font-weight:500}
 .ed-confirm p{margin:0;line-height:1.75;font-size:1.07rem;font-weight:550}
 .ed-confirm .ed-scope{border:0}
+
+.ed-completion{display:inline-flex;align-items:center;gap:8px;min-height:30px;margin-block:-4px;color:#345573;font-size:.92rem;font-weight:500;cursor:pointer}
+.ed-completion:has(:checked){color:#14589a}
+.ed-form .ed-title .ed-completion input[type=checkbox]{appearance:auto;width:18px;height:18px;min-height:0;margin:0;padding:0;border:0;box-shadow:none;accent-color:#14589a;cursor:pointer}
+.ed-form .ed-title .ed-completion input:focus-visible{outline:2px solid #4387cb;outline-offset:3px}
+.ed-extra.ed-details{border-block:1px solid var(--ed-line);padding-block:7px}
+.ed-extra.ed-details summary{display:flex;justify-content:space-between;min-height:34px;color:#214b72;font-size:.95rem;font-weight:600}
+.ed-extra.ed-details summary:hover{color:#14589a;text-decoration:none}
+.ed-form .ed-detailsFields{gap:12px;padding:8px 0 12px}
+.ed-form .ed-details .ed-full{grid-template-columns:minmax(0,1fr)}
+.ed-details .select select:disabled{background:#f5f7fa;color:#78899d;cursor:default;opacity:1}
+.ed-details .ed-left{display:flex;align-items:center;min-height:44px;color:#194d77;font-weight:600;font-size:1rem}
+.ed-details .ed-expiring{color:#a34c2b}
+.ed-details .ed-manualAlert{grid-template-columns:auto minmax(0,104px) auto;justify-content:end;align-items:center;gap:10px;font-size:.93rem;font-weight:500}
 
 @media(max-height:850px){
  .ed-bar,.ed-foot{padding-block:14px}

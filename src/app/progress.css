@@ -1,0 +1,95 @@
+.progressTools,.progressTools label,.prBell,.markTask,.markTask span,.percentDone>span,.progressSummary,.prTop,.prRow,.prRow button:not(.markTask),.prWho,.dueNow button,.prPart{display:flex;align-items:center}
+.progressTools{flex:none;gap:16px;order:3}
+.progressTools label,.prBell{line-height:1.4;font-size:14px;font-weight:500;color:#3d5873;cursor:pointer;gap:7px}
+.progressTools input{appearance:auto;width:16px;height:16px;accent-color:#19568e;margin:0;cursor:pointer}
+.prBell{background:#edf4fc;color:#174f81;padding:7px 11px;border-radius:8px;min-height:34px;gap:7px}
+.prBell b{font-size:12px;font-weight:600;min-width:18px;line-height:18px;border-radius:10px;background:#b85030;color:#fff;padding:0 4px}
+.prBell:hover{background:#e0edfc}
+.workHead .securityNote{margin-left:auto;margin-right:8px}
+.planTable .markTask,.markTask,.planTable .subItems button.markTask{display:flex;flex:0 0 26px;width:26px;min-width:0;height:30px;justify-content:center;align-items:center;padding:0;align-self:center}
+.markTask span,.planTable .prPart .markTask span{width:17px;height:17px;min-width:17px;max-width:17px;justify-content:center;border-radius:5px;border:1.4px solid #95abc1;color:#60809d;background:white}
+.markTask:hover span{border-color:#1563a4;box-shadow:0 0 0 3px #175b9f14}
+.markTask.some span{background:#e2effd;border-color:#93b7da;color:#185993}
+.markTask.yes span,.planTable .prPart .markTask.yes span{background:#77899b;border-color:#77899b;color:white}
+.planTable .titleLine{gap:6px}
+.planTable .titleLine .jobTitle{min-width:0}
+.planTable .finished .dataRow{background:#f8f9fb}
+.planTable .finished .jobName,.planTable .finished .bodyText,.planTable .prPart.finished strong,.prRow.finished button>span:first-child{color:#768494;text-decoration:line-through;text-decoration-thickness:1.3px;text-decoration-color:#8795a4}
+.planTable .finished .persons button,.planTable .finished .when,.planTable .finished .oneStatus,.planTable .finished .number b,.planTable .finished .percentDone{color:#768494}
+.planTable .finished .persons i{filter:grayscale(1)}
+.prPart{gap:5px}
+.planTable .prPart button:not(.markTask){min-width:0;flex:1}
+.planTable .prPart strong{min-width:0;overflow-wrap:anywhere}
+.progressSummary{gap:12px;padding:0 2px 14px;font-size:14px;color:#49627c;font-weight:500;font-variant-numeric:tabular-nums}
+.progressSummary b{font-size:14px;font-weight:650;color:#153c62}
+.prBody progress,.progressSummary progress,.percentDone progress{display:block;height:6px;border:none;border-radius:6px;background:#e4ebf3;overflow:hidden;appearance:none;accent-color:#2377b9;width:100%}
+.progressSummary progress{width:132px}
+.prBody progress::-webkit-progress-bar,.progressSummary progress::-webkit-progress-bar,.percentDone progress::-webkit-progress-bar{background:#e5ecf3}
+.prBody progress::-webkit-progress-value,.progressSummary progress::-webkit-progress-value,.percentDone progress::-webkit-progress-value{background:#2877b6;border-radius:6px}
+.finished .percentDone progress::-webkit-progress-value{background:#8b9bab}
+.oneStatus{font-size:14px;color:#345877}
+.percentDone{display:inline-flex;flex-direction:column;padding:6px;gap:5px;align-items:center;border-radius:6px;font-variant-numeric:tabular-nums;color:#52718d}
+.percentDone>span{gap:2px}
+.percentDone>span b{font-size:15px}
+.percentDone progress{height:4px;width:60px}
+.percentDone:hover{background:#eaf3fc}
+.prBody{padding:22px 26px 32px;overflow-y:auto;overscroll-behavior:contain;min-height:0;font-size:15px}
+.prTop,.prWho{justify-content:space-between;color:#1c4268;gap:14px;margin-bottom:16px}
+.prTop h3{font-size:18px;overflow-wrap:anywhere;margin:0}
+.prTop>span{white-space:nowrap;color:#516b84}
+.prRows{margin-top:14px}
+.prRow{gap:10px;border-bottom:1px solid #e3ebf4}
+.prRow button:not(.markTask){flex:1;min-width:0;gap:10px;padding:16px 0;text-align:left;color:#244a70}
+.prRow button:not(.markTask)>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.prRow button:not(.markTask)>span:nth-child(2){color:#6b8097;font-size:14px}
+.prRow:hover,.dueNow button:hover{background:#f6f9fd}
+.prWho{padding-bottom:18px;border-bottom:1px solid #dce6f0}
+.prWho label{font-weight:600}
+.prWho select{font:inherit;border-radius:7px;border:1px solid #bccde1;padding:8px;background:white;color:#204a74;appearance:auto;cursor:pointer}
+.prQuiet{margin:60px auto;display:grid;justify-items:center;gap:14px;color:#657b92}
+.dueNow button{width:100%;text-align:left;gap:8px;padding:16px 0;border-bottom:1px solid #e3ebf4}
+.dueNow button>span{min-width:0;display:grid;gap:6px;flex:1;overflow-wrap:anywhere}
+.dueNow strong{font-size:16px;font-weight:600;color:#183958}
+.dueNow button>span>span{font-size:14px;color:#607992}
+.dueNow b{font-weight:600;color:#215e9d;white-space:nowrap;font-size:14px}
+.dueNow b.late{color:#b04335}
+.dueNow b.nowDue{color:#99601c}
+@media(min-width:946px) and (max-width:1150px){
+ .workHead .securityNote{max-width:280px;font-size:12px}
+ .progressTools{gap:10px}
+}
+@media(max-width:945px){
+ .workspace .workHead{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px}
+ .workHead .securityNote{margin:0 auto 0 0}
+ .prBell{padding:5px 9px;min-height:31px}
+ .progressTools{margin-left:auto}
+ .progressTools label,.prBell{font-size:13.5px}
+ .prBody{padding:18px}
+}
+@media(max-width:590px){
+ .progressTools{width:100%;justify-content:space-between}
+ .workspace .workHead{padding:5px 0;gap:5px}
+ .prBody{padding:16px}
+ .planTable .prPart button:not(.markTask){font-size:13px}
+ .progressSummary{gap:9px;font-size:13px;padding-bottom:10px}
+ .progressSummary progress{width:min(38vw,130px)}
+ .planTable .titleLine{margin-left:-3px}
+ .percentDone{padding:0 3px}
+}
+
+.progressSummary{padding:14px 24px;gap:15px;background:#fff}
+.progressSummary progress{height:7px;width:auto;flex:1}
+.progressSummary b{min-width:58px;text-align:right}
+.planTable .finished .jobTitle{color:#768494}
+.jobTitle .pendingMark{display:inline-block;vertical-align:middle;margin:0 0 2px 5px;font-size:12px;font-weight:500;line-height:1.5;background:#fff2dc;color:#94621f;text-decoration:none;font-style:normal;padding:0 5px;border-radius:4px}
+.prBody .markTask span svg{color:inherit;stroke:currentColor}
+.prBody .markTask.yes span svg{color:white;stroke:white;opacity:1}
+.prRow.finished .markTask.yes span{color:white;text-decoration:none}
+.prRow.finished .markTask.yes span svg{color:white!important}
+dialog.ed-drawer:has(.prWho){height:fit-content;max-height:min(85dvh,695px);width:min(92vw,510px);inset:0;margin:auto;border-radius:16px;box-shadow:0 20px 65px #0e25462e}
+.ed-drawer:has(.prWho) .ed-surface{height:auto;max-height:min(85dvh,695px);overflow:hidden}
+.ed-drawer:has(.prWho) .prBody{padding-bottom:20px}
+.prBody .prWho:last-child{margin-bottom:0;border-bottom:none;padding-bottom:0}
+.cl-surface .cl-bar[data-owner-count][data-done],.cl-surface .cl-job button[data-owner-count][data-done]{background:#eff1f4!important;color:#667382!important}
+.cl-surface [data-owner-count][data-done] b{color:#667382!important;text-decoration-color:#768494}
+@media(max-width:590px){.progressSummary{padding:13px 14px;gap:12px}.ed-drawer:has(.prWho) .ed-bar{padding:15px 16px}}

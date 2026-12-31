@@ -3,6 +3,7 @@ import Board from '@/app/Board';
 import '@/app/globals.css';
 import '@/app/responsive.css';
 import '@/app/workspace.css';
+import '@/app/progress.css';
 import {readDevice} from '@/app/trusted';
 const root=createRoot(document.getElementById('root')!);
 async function start(){

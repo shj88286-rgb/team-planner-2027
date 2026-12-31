@@ -4,7 +4,7 @@ export type Change = { job: Job; op: 'save' | 'delete'; key: string };
 type Decision = { kind: 'ready'; job: Job } | { kind: 'done' } | { kind: 'conflict'; message: string };
 
 function copy(job: Job): Job {
-  return { ...job, rules: [...job.rules], overrides: { ...job.overrides }, months:job.months?.slice() };
+  return { ...job, rules: [...job.rules], overrides: { ...job.overrides }, months:job.months?.slice(),doneKeys:job.doneKeys?.slice() };
 }
 
 export function validChanges(value: unknown): value is Change[] {
@@ -50,7 +50,8 @@ export function displayJobs(server: Job[], queue: Change[]): Job[] {
 // Match exactly the fields persisted by the server, including its whitespace handling.
 function content(j: Job): string {
   return JSON.stringify([j.who, j.title.trim(), j.body.trim(), j.file.trim(), j.unit,
-    j.freq,j.rules,j.day,j.date,j.overrides,j.tentative,j.year??2027,j.kind,j.owners,j.end,j.parts,j.startTime,j.endTime,j.url,j.place,j.moves,j.exceptions,j.pendingMonth,j.months,j.links||[]]);
+    j.freq,j.rules,j.day,j.date,j.overrides,j.tentative,j.year??2027,j.kind,j.owners,j.end,j.parts,j.startTime,j.endTime,j.url,j.place,j.moves,j.exceptions,j.pendingMonth,j.months,j.links||[],
+    j.source||'',j.issued||'',j.due||'',j.remind,[...(j.doneKeys||[])].sort()]);
 }
 
 export function sameJob(a:Job,b:Job){return content(a)===content(b)}

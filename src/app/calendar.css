@@ -105,13 +105,14 @@
 .cl-dialog .cl-agenda header{position:sticky;top:0;z-index:1;background:#fff}
 .cl-agenda header button{color:var(--blue);font-size:14px;margin-left:auto;padding:6px;border-radius:6px}
 .cl-agenda header button+button{margin-left:6px;color:var(--muted)}
-.cl-agenda>div>button{display:flex;justify-content:space-between;text-align:left;width:100%;padding:12px;margin:6px 0;border-radius:7px;overflow-wrap:anywhere}
-.cl-agenda>div>button>span:not(.cl-grip){min-width:0;flex:1}
-.cl-agenda>div>button span span{display:block;font-size:13px;margin-top:3px;line-height:1.6}
-.cl-agenda>div>button b{font-size:15px;font-weight:600}
-.cl-agenda>div>button b svg{margin-right:6px;vertical-align:middle}
-.cl-agenda>div>button .cl-task{display:flex;align-items:center;gap:6px;color:#213e5b;margin-top:6px;padding-top:4px;border-top:1px solid #22416316}
-.cl-task i{display:block;width:8px;height:8px;flex-shrink:0;border-radius:50%}
+.cl-agenda .cl-job>button,.cl-agenda>div>button{display:flex;justify-content:space-between;text-align:left;width:100%;padding:12px 12px 12px 41px;margin:6px 0;border-radius:7px;overflow-wrap:anywhere}
+.cl-agenda .cl-job>button>span:not(.cl-grip){min-width:0;flex:1}
+.cl-agenda .cl-job>button span span{display:block;font-size:13px;margin-top:3px;line-height:1.6}
+.cl-agenda .cl-job>button b{font-size:15px;font-weight:600}
+.cl-agenda .cl-job>button b svg{margin-right:6px;vertical-align:middle}
+.cl-agenda .cl-subjob{margin-left:22px}
+.cl-agenda .cl-subjob>button{padding-block:9px}
+.cl-agenda .cl-subjob>button b{font-size:13px;font-weight:500}
 .cl-agenda>div>.cl-clear{font-size:14px;color:var(--muted);justify-content:center;padding:10px 0}
 .cl-grip{display:grid;place-items:center;align-self:stretch;min-width:30px;margin:-9px 0 -9px -8px;color:var(--event-tone)}
 .cl-grip[data-handle=end]{margin:-9px -8px -9px 0;cursor:ew-resize}
@@ -167,3 +168,28 @@
 .cl-surface .cl-bar.cl-from{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
 .cl-surface .cl-bar.cl-to{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
 .cl-surface .cl-bar[data-owner-count="1"].cl-from:before{display:none}
+
+/* Independent completion control. Keep both resize edges outside the check target. */
+.cl-job{position:relative;min-width:0;max-width:100%}
+.cl-check{display:grid;place-items:center;cursor:pointer;z-index:2;touch-action:manipulation}
+.cl-check input{width:15px;height:15px;accent-color:#64748b;cursor:pointer;margin:0}
+.cl-check input:disabled{cursor:wait}
+.cl-check input:focus-visible{outline:2px solid #1c60ac;outline-offset:2px}
+.cl-job>.cl-check{position:absolute;inset:0 auto 0 3px;width:35px}
+.cl-job>.cl-check input{width:17px;height:17px}
+.cl-tray .cl-job>button{padding-left:38px}
+.cl-tray .cl-job>button b{font-weight:550}
+.cl-row>.cl-check{position:relative;justify-self:start;width:22px;margin-left:14px;margin-block:2px}
+.cl-surface .cl-row>.cl-check+.cl-bar{padding-left:34px}
+.cl-week .cl-row>.cl-check{height:36px;align-self:center}
+.cl-surface button[data-owner-count][data-done]{background:#eff1f4;color:#626f7e;border-color:#b8c1cb;outline-color:#9ba7b5}
+.cl-surface button[data-done]:before{background:#a8b3bf}
+.cl-surface button[data-done] b{text-decoration:line-through;text-decoration-thickness:1.3px}
+.cl-mini .cl-finished{background:#edf0f3;color:#687482}
+.cl-mini .cl-finished:after{content:'';position:absolute;bottom:2px;right:2px;width:6px;height:3px;border:solid currentColor;border-width:0 0 1.5px 1.5px;transform:rotate(-45deg)}
+@media(min-width:761px) and (max-width:1200px){
+ .cl-row>.cl-check{margin-left:11px;width:19px}
+ .cl-row>.cl-check input{width:14px;height:14px}
+ .cl-surface .cl-row>.cl-check+.cl-bar{padding-left:30px}
+ .cl-month .cl-bar:not(.cl-wide) .cl-subject strong{display:none}
+}
