@@ -105,16 +105,45 @@ dialog.ed-drawer:focus,.ed-surface:focus{outline:0}
 .ed-more.is-open{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .ed-more button.ed-subtle{justify-self:start}
 .ed-doc-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 36px 36px;gap:5px}
-.ed-more .ed-doc-row button.ed-subtle{justify-self:stretch;min-height:38px}
+.ed-attachments{margin-top:-8px}
+.ed-surface button.ed-add-doc{padding-inline:10px;min-height:36px;border-radius:7px;background:#edf4fc}
+.ed-surface button.ed-add-doc:hover:not(:disabled){background:#e1edfb;text-decoration:none}
+.ed-doc-row button.ed-subtle{justify-self:stretch;min-height:38px}
 .ed-doc-link{display:flex;align-items:center;min-height:40px;min-width:0;gap:7px;text-decoration:none;line-height:1.5;color:var(--ed-accent);overflow-wrap:anywhere}
 .ed-doc-link:hover{text-decoration:underline;text-underline-offset:3px}
 .ed-doc-list{padding:22px var(--ed-pad);overflow:auto}
 .ed-doc-list b{display:block;line-height:1.55;margin-bottom:10px}
 .ed-doc-list .ed-titlerow{border-bottom:1px solid var(--ed-line);padding-block:8px}
 .ed-doc-list .ed-titlerow>span{color:var(--ed-muted);white-space:nowrap;font-size:.9rem}
+.fileDirectory section+section{margin-top:26px}
+.fileDirectory .fileDate{font-size:14px;color:var(--ed-muted);margin-bottom:6px}
+.fileDirectory .ed-doc-link{font-weight:550;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#adc6e4}
+.fileDirectory .ed-doc-link svg{flex-shrink:0}
+.fileDirectory .ed-doc-link span{min-width:0}
+.rail nav .fileNav span{font-size:14px;color:#526e90;margin-left:auto}
+.mobileTop .fileNav span,.barTop .fileNav{display:none}
+@media(min-width:946px){
+ .barTop .fileNav{display:flex;align-items:center;gap:6px;color:var(--blue);font-size:15px;white-space:nowrap}
+}
+@media(max-width:445px){
+ .desk .mobileTop nav:has(.fileNav){gap:14px}
+ .desk .mobileTop nav:has(.fileNav) button svg{display:none}
+}
 .titleLine .doc-count{display:flex;align-items:center;gap:3px;flex-shrink:0;min-height:34px;padding:0 6px;font-size:14px;color:var(--blue)}
 .titleLine .doc-count:hover{background:#edf3fc;border-radius:6px}
-@media(max-width:740px){.titleLine .doc-count{min-height:40px;min-width:40px}}
+.row-docs{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start}
+.bodyText+.row-docs{margin-top:3px}
+.row-doc{display:flex;align-items:center;flex-wrap:wrap;gap:0 9px;max-width:100%}
+.row-doc>span{color:var(--muted);font-size:13px;line-height:1.6}
+.row-docs button,.row-docs .ed-doc-link{color:var(--blue);font-size:14px;min-height:30px;font-weight:550;gap:5px}
+.row-docs .ed-doc-link{text-decoration:underline;text-underline-offset:3px;text-decoration-color:#adc6e4}
+.row-docs .ed-doc-link:hover{text-decoration-color:currentColor}
+.row-docs .ed-doc-link span{min-width:0}
+.row-docs .ed-doc-link svg{flex-shrink:0}
+@media(max-width:740px){
+ .titleLine .doc-count{min-height:40px;min-width:40px}
+ .row-docs button,.row-docs .ed-doc-link,.ed-surface button.ed-add-doc{min-height:40px}
+}
 .ed-part{gap:10px;border-left:2px solid #dbe6f3;padding-left:13px}
 .ed-part+.ed-part{margin-top:6px}
 .ed-part-title{display:grid;align-items:center;gap:8px;grid-template-columns:23px minmax(0,1fr) 116px 32px}

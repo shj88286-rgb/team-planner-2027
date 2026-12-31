@@ -119,10 +119,10 @@ export function DocAnchor({doc}:{doc:DocLink}){
 function Documents({links=[],onChange}:{links?:DocLink[];onChange:(docs:DocLink[])=>void}){
  const [editing,edit]=useState(-1);
  const change=(i:number,v:Partial<DocLink>)=>onChange(links.map((d,n)=>i===n?{...d,...v}:d));
- return <section className="ed-block" aria-label="金山文档">
+ return <section className="ed-block ed-attachments" aria-label="金山文档">
   <div className="ed-titlerow">
    {!!links.length&&<b><Paperclip size={16}/>金山文档</b>}
-   {links.length<maxDocs&&<button type="button" className="ed-subtle" onClick={()=>{edit(links.length);onChange([...links,{name:'',url:''}])}}>
+   {links.length<maxDocs&&<button type="button" className="ed-subtle ed-add-doc" onClick={()=>{edit(links.length);onChange([...links,{name:'',url:''}])}}>
     {links.length?<Plus size={16}/>:<Paperclip size={16}/>}{links.length?'添加链接':'添加金山文档'}
    </button>}
   </div>
@@ -131,7 +131,7 @@ function Documents({links=[],onChange}:{links?:DocLink[];onChange:(docs:DocLink[
    return <div key={i} className="ed-doc-row">
     {expanded?<div className="ed-field">
      <input aria-label={'文档名称'+(i+1)} placeholder="文档名称" autoFocus={editing===i} required maxLength={60} value={doc.name} onChange={e=>change(i,{name:e.target.value})}/>
-     <input aria-label={'金山文档链接'+(i+1)} placeholder="粘贴金山文档分享链接" type="url" autoComplete="off" spellCheck={false} required maxLength={256} value={doc.url} onChange={e=>change(i,{url:e.target.value.trim()})}/>
+     <input aria-label={'金山文档链接'+(i+1)} placeholder="粘贴金山文档分享链接或附件只读链接" type="url" autoComplete="off" spellCheck={false} required maxLength={256} value={doc.url} onChange={e=>change(i,{url:e.target.value.trim()})}/>
     </div>:<DocAnchor doc={doc}/>}
     <button type="button" className="ed-subtle" aria-label={(expanded?'确认':'编辑')+'文档'+(i+1)} disabled={expanded&&!validDocs([doc])} onClick={()=>edit(expanded?-1:i)}>
      {expanded?<Check size={17}/>:<Pencil size={15}/>}
@@ -222,7 +222,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
   if(!j.title.trim())return tell('请填写事项名称');
   if(!ownerList.length)return tell('请选择负责人');
   const links=(j.links||[]).map(d=>({name:d.name.trim(),url:d.url.trim()}));
-  if(links.some(d=>!docId(d.url)))return tell('请粘贴以 https://www.kdocs.cn/l/ 开头的金山文档分享链接');
+  if(links.some(d=>!docId(d.url)))return tell('请粘贴金山文档分享链接或附件只读链接');
   if(new Set(links.map(d=>docId(d.url))).size!==links.length)return tell('同一份文档只需要添加一次');
   if(!validDocs(links))return tell('请核对文档名称和链接');
   if((single||hasDay(f))&&(!j.date||j.date<min||j.date>max))return tell('请选择'+year+'年的日期');
@@ -287,6 +287,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
      <input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70}
       onChange={e=>update({title:e.target.value})}/>
     </label>
+    <Documents key={scope} links={j.links} onChange={links=>update({links})}/>
     <div className="ed-block ed-kinds">
      <span className="ed-label">工作类型</span>
      <Segment choices={kinds} icons={typeIcons} value={kind} label="工作类型" onChange={changeKind}/>
@@ -372,8 +373,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
       <label className="ed-field">线上会议链接<input type="url" maxLength={800} autoComplete="off" value={j.url||''} onChange={e=>update({url:e.target.value})} placeholder="https://"/></label>
      </div>
     </section>}
-    <div className={'ed-more'+(hasParts||material||j.links?.length?' is-open':'')}>
-     <Documents key={scope} links={j.links} onChange={links=>update({links})}/>
+    {(canSplit||showMaterials)&&<div className={'ed-more'+(hasParts||material?' is-open':'')}>
      {canSplit&&<Parts job={j} update={update} min={min} max={max}/>}
      {showMaterials&&<div className="ed-block">
       <button type="button" className="ed-subtle" aria-expanded={material} onClick={()=>setMaterial(!material)}>
@@ -384,7 +384,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
        <label className="ed-field">单位<Select label="单位" choices={{次:'次',期:'期'}} value={j.unit} onChange={x=>update({unit:x as Job['unit']})}/></label>
       </div>}
      </div>}
-    </div>
+    </div>}
    </fieldset>}
    <footer className="ed-foot">
     {(msg||error)&&<div className="ed-error" role="alert">{msg||error}</div>}

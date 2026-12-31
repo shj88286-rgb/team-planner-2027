@@ -9,9 +9,11 @@ export const kinds = {routine:'常规工作',project:'专项工作',urgent:'临�
 export type Kind=keyof typeof kinds;
 export type DocLink={name:string;url:string};
 export const maxDocs=3;
-// Accept only a direct KDocs share path. Do not resolve shortened links or fetch metadata.
+// Allow KDocs shares and the read-only attachment viewer. A sheet can contain many files.
 export function docId(url:string){
  if(typeof url!=='string'||url.length>256||/\s/.test(url))return '';
+ const file=/^https:\/\/www\.kdocs\.cn\/office\/(?:s|f)\/([a-zA-Z0-9_-]{5,80})\?sub_file_id=([a-zA-Z0-9_-]{5,80})&attachment_store_type=upload_ks3&disablePlugins&readonly$/.exec(url);
+ if(file)return 'file:'+file[1]+':'+file[2];
  return /^https:\/\/(?:www\.)?kdocs\.cn\/l\/([a-zA-Z0-9_-]{5,80})(?:\?R=[A-Za-z0-9_+\/=%-]{1,128})?$/.exec(url)?.[1]||'';
 }
 export function validDocs(links:DocLink[]){

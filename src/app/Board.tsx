@@ -41,14 +41,17 @@ const tip=(a:string,b:string)=>!a?'待排期':short(a)+(b&&a!==b?' – '+short(b
 const orderKinds=['meeting','urgent','project','routine','waiting'] as const;
 const tint=(i:number)=>({background:color(i)});
 function linkedDocs(items:Occ[]){
- const docs=new Map<string,{doc:DocLink;date:string}>();
+ const docs=new Map<string,{doc:DocLink;dates:string[]}>();
  for(const o of items)for(const doc of o.job.links||[]){
   const id=docId(doc.url);
   if(!id)continue;
-  if(docs.has(id))docs.get(id)!.date='';
-  else docs.set(id,{doc,date:items.length>1&&o.start?short(o.start):''});
+  const entry=docs.get(id)??{doc,dates:[] as string[]};
+  entry.dates.push(o.start?short(o.start):o.key.startsWith('p:')?periodLabel(o.job,+o.key.slice(2)):'待排期');
+  docs.set(id,entry);
  }
- return [...docs.values()];
+ return [...docs.values()].map(({doc,dates})=>({
+  doc,date:dates.length===items.length?'':dates.length>2?dates[0]+'等'+dates.length+'次':dates.join('、')
+ }));
 }
 function windowOf(date:string,scale:Scale){
  const [y,m,d]=date.split('-').map(Number),s=scale==='年'?1:scale==='季'?1+3*Math.floor((m-1)/3):m,e=scale==='年'?12:scale==='季'?s+2:m,mon=addDays(date,-wd(m,d,y));
@@ -70,6 +73,7 @@ function move<T>(arr:T[],from:number,to:number){
 const explain=(e:unknown)=>e instanceof Error&&/[一-龥]/.test(e.message)?e.message:'连接暂时中断，请稍后重试。';
 export default function Board(){
  const [docJob,viewDocs]=useState('');
+ const [showFiles,openFiles]=useState(false);
  const [data,setData]=useState<Snapshot|null>(null),[error,err]=useState(''),[busy,setBusy]=useState(false),[toast,setToast]=useState('');
  const [undo,setUndo]=useState<{before:Job;rev:number;prior:string}|null>(null);
  const notify=useCallback((message:string)=>{setUndo(null);setToast(message)},[]);
@@ -205,7 +209,7 @@ export default function Board(){
  const [from,to]=windowOf(date,scale);
  const windowed=scale!=='年';
  const qstr=q.trim().toLowerCase();
- const byKindAndText=(j:Job)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...ownerIds(j).map(i=>ownerName(i)),...(j.parts||[]).map(t=>t.title),...timing(j,everyJob)].join(' ').toLowerCase().includes(qstr));
+ const byKindAndText=(j:Job)=>(f==='all'||f===kindOf(j))&&(!qstr||[j.title,j.body,j.file,j.place,...(j.links||[]).map(t=>t.name),...ownerIds(j).map(i=>ownerName(i)),...(j.parts||[]).map(t=>t.title),...timing(j,everyJob)].join(' ').toLowerCase().includes(qstr));
  const matches=(j:Job)=>(p==='all'||ownerIds(j).includes(+p))&&byKindAndText(j);
  const inView=(o:Occ)=>o.start?o.start<=to&&o.end>=from:o.key==='unset'||months.some(a=>iso(a,days(a,y).length,y)>=from&&iso(a,1,y)<=to&&o.key==='p:'+period(origin(o.job,all),a));
  const source=all.map(j=>{
@@ -335,17 +339,27 @@ export default function Board(){
   else setMoving({o,a,b})
  }};
 
- const cell=(j:Job,c:Col,instances:Occ[])=>{
+ const cell=(j:Job,c:Col,instances:Occ[],docs:ReturnType<typeof linkedDocs>)=>{
   const item=instances.length===1?instances[0].job:j;
   const n=j.parts?.length;
   const openItem=()=>edit(j,false,instances.length===1?instances[0]:undefined);
   if(c==='title'){
-   const docs=linkedDocs(instances);
    return <div className="titleLine">{!!n&&<button className="openParts" aria-label="展开分工" aria-expanded={expanded.includes(j.id)} onClick={()=>expand(toggled(expanded,j.id))}><ChevronRight size={15}/></button>}<button className="jobTitle" onClick={openItem}>{item.title}{!!n&&<span className="subCount">{n}</span>}{itemsPending.some(t=>t.job.id===j.id)&&<em className="pendingMark">待同步</em>}</button>
     {!!docs.length&&<button type="button" className="doc-count" aria-label={'查看'+item.title+'的'+docs.length+'份文档'} title="查看金山文档" onClick={()=>viewDocs(j.id)}><Paperclip size={15}/>{docs.length}</button>}
    </div>;
   }
-  if(c==='body')return <span className="bodyText" title={item.body}>{item.body||item.place||item.file||'—'}</span>;
+  if(c==='body'){
+   const content=item.body||item.place||(docs.some(({doc})=>doc.name===item.file)?'':item.file);
+   return <>
+    {(content||!docs.length)&&<span className="bodyText" title={item.body}>{content||'—'}</span>}
+    {!!docs.length&&<div className="row-docs">
+     {docs.slice(0,3).map(({doc,date})=><div className="row-doc" key={doc.url}>
+      <DocAnchor doc={doc}/>{date&&<span>{date}</span>}
+     </div>)}
+     {docs.length>3&&<button type="button" onClick={()=>viewDocs(j.id)}>查看全部 {docs.length} 份文档</button>}
+    </div>}
+   </>;
+  }
   if(c==='who')return <div className="persons">{ownerIds(item).map(i=><button key={i} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{ownerName(i)}</button>)}</div>;
   const [label,detail]=timing(j,all);
   const specific=windowed&&instances.length>0&&instances.length<=3&&j.freq!=='daily';
@@ -363,20 +377,33 @@ export default function Board(){
   return <section className="collection" key={g} role="rowgroup">
    <button className="groupHeading" onClick={()=>collapse(toggled(fold,g))} aria-expanded={!fold.includes(g)}>
    <ChevronRight size={16}/><Icon size={16}/>{labels[g]}<span>{rows.length}</span></button>
-   {!fold.includes(g)&&rows.map(({j,instances,parts})=><div key={j.id} className="taskLine">
-    <div role="row" className={'row dataRow'+(mark===j.id?' over':'')} style={{gridTemplateColumns:grid}} onDragOver={e=>transfer(e,'row',j.id)} onDrop={e=>transfer(e,'row',j.id,true)} onClick={e=>{if(!(e.target as HTMLElement).closest('button,.grip'))edit(j,false,instances.length===1?instances[0]:undefined)}}>
+   {!fold.includes(g)&&rows.map(({j,instances,parts})=>{
+    const docs=linkedDocs(instances);
+    return <div key={j.id} className="taskLine">
+    <div role="row" className={'row dataRow'+(mark===j.id?' over':'')} style={{gridTemplateColumns:grid}} onDragOver={e=>transfer(e,'row',j.id)} onDrop={e=>transfer(e,'row',j.id,true)} onClick={e=>{if(!(e.target as HTMLElement).closest('a,button,.grip'))edit(j,false,instances.length===1?instances[0]:undefined)}}>
     <div className="grip" draggable onDragStart={e=>start(e,'row',j.id)} onDragEnd={end} title="拖动调整顺序"><GripVertical size={17}/></div>
-    {order.cols.map(c=><div role="cell" key={c} className={'cell '+c}>{cell(j,c,instances)}</div>)}
+     {order.cols.map(c=><div role="cell" key={c} className={'cell '+c}>{cell(j,c,instances,docs)}</div>)}
     <div className="number cell" role="cell">{g==='waiting'?'—':<><b>{instances.length}</b> {j.unit}</>}</div>
     {arrange&&<div className="rowMove"><button aria-label="上移事项" onClick={()=>moveRow(j,-1)} disabled={ids[0]===j.id}><ChevronUp size={18}/></button><button aria-label="下移事项" onClick={()=>moveRow(j,1)} disabled={ids[ids.length-1]===j.id}><ChevronDown size={18}/></button></div>}
     </div>
     {expanded.includes(j.id)&&<div className="subItems">{parts.map(t=><button key={t.id} onClick={()=>edit(j)}><i style={tint(t.who)}/><strong>{t.title}</strong><span>{tip(t.date,t.end)}</span><span>{ownerName(t.who)}</span></button>)}{!parts.length&&<button onClick={()=>edit(j)}>查看全部分工<ArrowUpRight size={14}/></button>}</div>}
-   </div>)}
+   </div>})}
   </section>
  })}
  {!list.length&&<div className="empty"><CalendarClock size={30}/>{changed?'没有符合条件的工作':'这段时间暂无安排'}{changed?<button onClick={resetFilters}>清除筛选</button>:<button onClick={()=>importing('file')}>导入 Excel</button>}</div>}
  </section>;
- const navLinks=<nav aria-label="切换视图">{[1,0].map(i=>{const Icon=i?CalendarDays:Rows3;return <button key={i} data-view={i?'calendar':'list'} aria-pressed={tab===i} onClick={()=>chooseView(i)}><Icon size={19}/>{i?'工作日历':'工作计划'}</button>})}</nav>;
+ // Keep attachments discoverable even when the default calendar is on a different month.
+ const directory=everyJob.flatMap(j=>{
+  if(!j.links?.length&&![...Object.values(j.moves||{}),...Object.values(j.exceptions||{})].some(v=>v.patch?.links?.length))return [];
+  const slots=occurrences(j,everyJob.filter(a=>yearOf(a)===yearOf(j)));
+  const docs=linkedDocs(slots);
+  const single=slots.length===1?slots[0]:null;
+  const when=single?.start?short(single.start):single?.key.startsWith('p:')?periodLabel(j,+single.key.slice(2)):'';
+  return docs.length?[{j,docs,when,sort:single?.start||yearOf(j)+'-'+String(j.pendingMonth||13).padStart(2,'0')+'-32'}]:[];
+ }).sort((a,b)=>yearOf(b.j)-yearOf(a.j)||a.sort.localeCompare(b.sort));
+ const countFiles=directory.reduce((n,g)=>n+g.docs.length,0);
+ const fileButton=!!countFiles&&<button className="fileNav" aria-haspopup="dialog" aria-label="附件" onClick={()=>{setNav(false);open(false);pick(false);openFiles(true)}}><Paperclip size={18}/>附件<span>{countFiles}</span></button>;
+ const navLinks=<nav aria-label="切换视图">{[1,0].map(i=>{const Icon=i?CalendarDays:Rows3;return <button key={i} data-view={i?'calendar':'list'} aria-pressed={tab===i} onClick={()=>chooseView(i)}><Icon size={19}/>{i?'工作日历':'工作计划'}</button>})}{fileButton}</nav>;
  const controls=<div className="cl-switch" role="group" aria-label="时间范围">
  {(tab?['年','月','周']:['年','季','月','周']).map(u=><button key={u} aria-pressed={scale===u} onClick={()=>{setScale(u as Scale);collapse([])}}>{u}</button>)}
  </div>;
@@ -413,6 +440,7 @@ export default function Board(){
    <button className="now" onClick={()=>{setCurrent(today());if(scale==='年'||scale==='季')setScale('月')}}>今天</button>
    <div className="traySlot" ref={setTraySlot}/>
    <div className="flexfill"/>
+   {wide&&fileButton}
    {controls}
    <button className="find" title="搜索" aria-label="搜索工作" aria-pressed={finding||!!q} onClick={()=>{find(!finding);if(!finding)requestAnimationFrame(()=>searchRef.current?.focus())}}><Search size={18}/></button>
  <div className="popAnchor" ref={popover}>
@@ -455,6 +483,16 @@ export default function Board(){
   <div className="surface">{tab?<Calendar {...vp} traySlot={traySlot} unit={scale==='季'?'月':scale} setUnit={setScale} owner={p} filterActive={changed} reset={resetFilters}/>:table}</div>
  </main>
  </div>
+  {showFiles&&<Panel heading="全部附件" close={()=>openFiles(false)}>
+   <div className="ed-doc-list fileDirectory">
+    {directory.map(({j,when,docs})=><section key={j.id}>
+     <div className="fileDate">{yearOf(j)}年{when}</div>
+     <b>{j.title}</b>
+     {docs.map(({doc,date})=><div className="ed-titlerow" key={doc.url}><DocAnchor doc={doc}/>{date&&<span>{date}</span>}</div>)}
+    </section>)}
+    {!directory.length&&'暂无附件'}
+   </div>
+  </Panel>}
   {docGroup&&<Panel heading="金山文档" close={()=>viewDocs('')}>
    <div className="ed-doc-list"><b>{docGroup.j.title}</b>
     {linkedDocs(docGroup.instances).map(({doc,date})=><div className="ed-titlerow" key={doc.url}><DocAnchor doc={doc}/>{date&&<span>{date}</span>}</div>)}
