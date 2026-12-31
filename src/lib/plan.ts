@@ -330,3 +330,11 @@ export function changeOcc(job:Job,occ:Occ,start:string,end:string,scope:Scope,de
  if(!del&&occurrences(next).length<occurrences(job).length&&!job.rules.includes('receipt'))throw Error('批量调整将跨出本年度，请改为仅调整本次');
  return next;
 }
+
+// Keep compatibility with older encrypted snapshots without bringing their document URLs into a new task.
+export function withoutDocs(j:Job):Job{
+ if(!j.links&&![...Object.values(j.moves||{}),...Object.values(j.exceptions||{})].some(v=>v.patch?.links))return j;
+ const out=structuredClone(j);delete out.links;
+ for(const rows of [out.moves,out.exceptions])for(const v of Object.values(rows||{}))if(v.patch)delete v.patch.links;
+ return out;
+}

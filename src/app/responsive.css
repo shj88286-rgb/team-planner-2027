@@ -113,3 +113,59 @@
  .securityNote svg{width:15px}
 }
 @media(max-width:370px){.securityNote{font-size:12px}}
+
+/* Keep search next to the time scale, and keep the date controls intact. */
+.workspace .workHead{padding:10px 0;border-bottom:1px solid var(--rule)}
+.barTop>*{flex-shrink:0}
+.barTop .searchScale{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.searchScale .cl-switch{flex:none;margin:0}
+.searchScale .query{flex:0 1 308px;min-width:0;gap:8px;padding:0 11px;height:37px;border:1px solid #d6e1ed;border-radius:9px;background:#f6f9fc;color:#52708e}
+.searchScale .query:focus-within{background:#fff;outline:2px solid #d6e8fa;border-color:#5790c5}
+.searchScale .query input{width:0;min-width:0;height:100%;padding:0;font:inherit;color:#163651}
+.searchScale .query input::placeholder{color:#637995}
+.searchScale .query svg,.searchScale .query button{flex:none}
+.searchScale .query button{display:grid;place-items:center;width:29px;height:32px;margin-right:-7px;color:#466381;border-radius:7px}
+.searchScale .query button:hover{background:#e7eef8;color:var(--blue)}
+@media(min-width:946px){
+ .workspace .cl-month .cl-grid{--size:clamp(83px,calc((100dvh - 196px) / var(--weeks)),189px)}
+}
+@media(min-width:946px) and (max-width:1300px){
+ .workspace .barTop{gap:6px}
+ .barTop .railToggle{width:30px;margin-right:0}
+ .barTop .periodBtn{gap:4px}
+ .barTop .periodBtn h1{font-size:clamp(19px,1.8vw,23px)}
+ .barTop .stepper,.barTop .add{margin-left:0}
+ .barTop .stepper button,.barTop .config{width:29px}
+ .barTop .now,.barTop .add{padding-inline:10px}
+ .barTop .searchScale{gap:8px}
+ .barTop .cl-switch button{width:33px}
+ .traySlot .cl-wait{padding-inline:8px;gap:4px}
+}
+@media(max-width:945px){
+ .workspace .workHead{padding:8px 0;border:0}
+ .barTop .searchScale{gap:9px}
+ .searchScale .query{height:36px;font-size:16px}
+ .searchScale .query input::placeholder{font-size:14px}
+ .workspace .barTop{height:auto;padding:3px 0 12px}
+}
+@media(max-width:735px){
+ .workspace .barTop{flex-wrap:wrap;gap:8px 5px}
+ .barTop .periodBox{margin-right:auto}
+ .barTop .searchScale{order:2;flex:0 0 100%}
+ .searchScale .query{flex:1 1 0;padding-inline:9px;gap:6px}
+ .searchScale .cl-switch{padding:3px;gap:1px}
+ .searchScale .cl-switch button{height:30px;width:clamp(30px,8vw,40px)}
+ .barTop .stepper button,.barTop .config{width:32px;height:33px}
+ .barTop .periodBtn h1{font-size:19px}
+}
+@media(max-width:360px){
+ .workspace .barTop{column-gap:3px}
+ .barTop .searchScale{gap:6px}
+ .barTop .periodBtn h1{font-size:17px}
+ .searchScale .cl-switch button{width:27px}
+}
+@media(min-width:946px) and (max-width:1040px){
+ .desk:not(.wide) .barTop .now{display:none}
+ .desk:not(.wide) .periodMenu .pickToday{display:block}
+ .barTop .cl-switch button{width:31px}
+}

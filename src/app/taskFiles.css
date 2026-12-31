@@ -1,0 +1,23 @@
+.taskFiles{min-width:0;padding:11px 13px;background:#f4f8fd;border:1px solid #dfe8f3;border-radius:10px}
+.tf-head,.tf-head b,.tf-item{display:flex;align-items:center;gap:7px}
+.tf-head b{font-size:14px;color:#193752;font-weight:600}
+.tf-head span{color:#54708e;font-size:12px}
+.tf-head .ed-subtle{margin-left:auto;height:27px;padding-inline:4px;color:#135aa5;white-space:nowrap}
+.tf-head input[hidden]{display:none}
+.tf-item{margin-top:8px;padding:7px 0 0;border-top:1px solid #dce6f1;color:#376495;min-width:0}
+.tf-item .tf-name{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;min-width:0;flex:1;text-align:left;gap:2px;color:#183e68;border-radius:5px;padding:2px 4px}
+.tf-name b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
+.tf-name small{font-size:12px;color:#53708e}
+.tf-item button:not(.tf-name),.tf-preview button{height:28px;width:28px;display:grid;place-items:center;border-radius:6px;color:#486a91;flex:none}
+.tf-item button:hover,.tf-preview button:hover{background:#dceaf9;color:#104574}
+.tf-item button:last-child:hover{background:#feeaea;color:#aa3030}
+.tf-preview{position:relative;padding:10px;background:#fff;margin-top:8px;border-radius:8px}
+.tf-preview button{position:absolute;top:5px;right:5px;background:#eef4fa}
+.tf-preview img{width:100%;max-height:270px;object-fit:contain}
+.tf-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;padding:20px 6px 6px}
+.tf-undo{color:#215894;font-size:13px;margin-top:9px}
+.taskFiles [role=alert]{font-size:13px;color:#a22b32;padding-top:7px}
+.titleLine .localFileCount{display:inline-flex;align-items:center;gap:3px;flex:none;color:#315c8a;background:#edf4fc;border-radius:6px;padding:4px 6px;font-size:12px}
+.cl-subject .localClip{flex:none;vertical-align:middle}
+@media(max-width:410px){.taskFiles{padding:9px}.tf-head{gap:5px;flex-wrap:wrap}.tf-head b{font-size:13px;gap:4px}.tf-head span{font-size:11px}.tf-head .ed-subtle{font-size:13px;padding:0;gap:3px}.tf-item{gap:4px}}
+

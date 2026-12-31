@@ -43,7 +43,6 @@ export function WorkVersion({label,job,all}:{label:string;job:Job;all:Job[]}) {
     {job.place&&<div>{job.place} {job.startTime} {job.endTime}</div>}
     {job.body && <p>{job.body}</p>}
     {job.file && <div>交付材料　{job.file}</div>}
-    {job.links?.map(doc=><div key={doc.url}>金山文档　{doc.name}</div>)}
   </section>;
 }
 

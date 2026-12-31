@@ -1,6 +1,6 @@
 import {detach} from './live';
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate';
-import {type Job,type Kind,ownerName,UNASSIGNED,personOrder,kindOf,kinds,blank,validate,timing,origin,validDocs} from './plan';
+import {type Job,type Kind,ownerName,UNASSIGNED,personOrder,kindOf,kinds,blank,validate,timing,origin,withoutDocs} from './plan';
 
 type Item={job:Job;warning?:string};
 const aliases={
@@ -18,7 +18,6 @@ const aliases={
  endTime:['结束时间','会议结束时间','结束时刻'],
  place:['地点','会议地点','活动地点','地址'],
  url:['会议链接','线上会议链接','链接','入会链接'],
- links:['金山文档','文档链接'],
  meta:['排期明细']
 } as const;
 type Column=keyof typeof aliases;
@@ -138,13 +137,7 @@ function fromCells(row:Record<Column,string>,year:number,use1904:boolean):Item {
   j.endTime=toDate(row.endTime,year,use1904)?'':hm(row.endTime);
   if([j.startTime,j.endTime].some(s=>s&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s))||j.startTime&&j.endTime&&j.date===j.end&&j.endTime<=j.startTime)w.push('请核对会议时间');
  }
- if(row.links){
-  j.links=row.links.split(/\r?\n/).filter(s=>s.trim()).map(line=>{
-   const pos=line.lastIndexOf('｜');
-   return {name:pos<0?'金山文档':line.slice(0,pos).trim(),url:line.slice(pos+1).trim()};
-  });
-  if(!validDocs(j.links))w.push('请核对金山文档名称和链接');
- }
+
  if(row.parts){
   j.parts=row.parts.split(/\r?\n/).filter(t=>t.trim()).map(line=>{
    const seg=line.split('｜');
@@ -155,7 +148,7 @@ function fromCells(row:Record<Column,string>,year:number,use1904:boolean):Item {
   });
  }
  if(!w.length){try{if(!validate(j))w.push('请核对日期、负责人或内容长度')}catch{w.push('排期明细无效')}}
- return {job:j,warning:w.length?[...new Set(w)].join('，'):undefined};
+ return {job:withoutDocs(j),warning:w.length?[...new Set(w)].join('，'):undefined};
 }
 
 const scheduleKeys=['date','end','freq','rules','day','tentative','overrides','moves','exceptions','pendingMonth','months'] as const;
@@ -238,14 +231,11 @@ function toCells(j:Job,all:Job[],year:number){
  if(meta.length>32767)throw Error('单项排期明细过多，请缩小导出范围。');
  return [j.title,j.body,time,(j.owners?.length?j.owners:[j.who]).map(i=>ownerName(i)).join('、'),kinds[kindOf(j)],date,end,j.file,j.unit,
   (j.parts||[]).map(p=>[p.title.replace(/[\r\n]/g,' '),ownerName(p.who),p.date,p.end].join('｜')).join('\n'),
-  j.startTime||'',j.endTime||'',j.place||'',j.url||'',(j.links||[]).map(v=>v.name+'｜'+v.url).join('\n'),meta];
+  j.startTime||'',j.endTime||'',j.place||'',j.url||'',meta];
 }
 export function exportSheet(jobs:Job[],all:Job[],year:number):void{
  const rows=[[...titles],...jobs.map(j=>toCells(j,all,year))];
- const widths=[32,60,32,24,16,18,18,28,10,56,16,16,27,38,52,12];
- if(!jobs.some(j=>j.links?.length)){
-  const i=keys.indexOf('links');widths.splice(i,1);for(const row of rows)row.splice(i,1);
- }
+ const widths=[32,60,32,24,16,18,18,28,10,56,16,16,27,38,12];
  const cols=widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"'+(i===widths.length-1?' hidden="1"':'')+'/>').join('');
  const data=rows.map((row,r)=>{
   const lines=Math.max(...row.slice(0,-1).map((v,i)=>v.split('\n').reduce((n,l)=>n+Math.max(1,Math.ceil(l.replace(/[^\x00-\x7f]/g,'xx').length/(widths[i]-4))),0)));

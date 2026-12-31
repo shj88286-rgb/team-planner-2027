@@ -3,12 +3,13 @@ import {useState,useRef,useEffect,type ReactNode,type CSSProperties} from 'react
 import {Check,ChevronDown,Trash2,X,CalendarDays,Plus,Copy,ListTree,CircleAlert,ExternalLink,Video,Repeat2,CalendarClock,Files,type LucideIcon} from 'lucide-react';
 import {ownerName,UNASSIGNED,ownerOptions,personOrder,ownerIds,kinds,kindOf,color,range,months,monthLabel,short,iso,yearOf,span,periodLabel,bounds,options,modes,occurrences,changePeriodDate,periodOccurrence,changeSeriesValues,type Job,type Frequency,type Occ,type Part,type Kind,type Scope} from '@/lib/plan';
 import './panels.css';
-import {Paperclip,Pencil} from 'lucide-react';
-import {docId,validDocs,maxDocs,type DocLink} from '@/lib/plan';
+import {TaskFiles,none,type FileEdits} from './TaskFiles';
+import type {FileMeta} from './localVault';
 
 type Props={
   offline?:boolean;deleting?:boolean;job:Job;all:Job[];month:number;day:number;occ?:Occ;
-  write:(job:Job,del?:boolean,scope?:Scope)=>void;close:()=>void;busy:boolean;error:string
+  team:string;savedFiles:FileMeta[];fileError:string;
+  write:(job:Job,del?:boolean,scope?:Scope,files?:FileEdits,localOnly?:boolean)=>void;close:()=>void;busy:boolean;error:string
 };
 
 export function Panel({heading,close,children,tools}:{heading:string;close:()=>void;children:ReactNode;tools?:ReactNode}){
@@ -110,44 +111,15 @@ function Parts({job,update,min,max}:{job:Job;update:(v:Partial<Job>)=>void;min:s
  </section>
 }
 
-export function DocAnchor({doc}:{doc:DocLink}){
- if(!docId(doc.url))return null;
- return <a className="ed-doc-link" href={doc.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-  <span>{doc.name}</span><ExternalLink size={15} aria-hidden/>
- </a>;
-}
-function Documents({links=[],onChange}:{links?:DocLink[];onChange:(docs:DocLink[])=>void}){
- const [editing,edit]=useState(-1);
- const change=(i:number,v:Partial<DocLink>)=>onChange(links.map((d,n)=>i===n?{...d,...v}:d));
- return <section className="ed-block ed-attachments" aria-label="金山文档">
-  <div className="ed-titlerow">
-   {!!links.length&&<b><Paperclip size={16}/>金山文档</b>}
-   {links.length<maxDocs&&<button type="button" className="ed-subtle ed-add-doc" onClick={()=>{edit(links.length);onChange([...links,{name:'',url:''}])}}>
-    {links.length?<Plus size={16}/>:<Paperclip size={16}/>}{links.length?'添加链接':'添加金山文档'}
-   </button>}
-  </div>
-  {links.map((doc,i)=>{
-   const expanded=editing===i||!doc.name.trim()||!docId(doc.url);
-   return <div key={i} className="ed-doc-row">
-    {expanded?<div className="ed-field">
-     <input aria-label={'文档名称'+(i+1)} placeholder="文档名称" autoFocus={editing===i} required maxLength={60} value={doc.name} onChange={e=>change(i,{name:e.target.value})}/>
-     <input aria-label={'金山文档链接'+(i+1)} placeholder="粘贴金山文档分享链接或附件只读链接" type="url" autoComplete="off" spellCheck={false} required maxLength={256} value={doc.url} onChange={e=>change(i,{url:e.target.value.trim()})}/>
-    </div>:<DocAnchor doc={doc}/>}
-    <button type="button" className="ed-subtle" aria-label={(expanded?'确认':'编辑')+'文档'+(i+1)} disabled={expanded&&!validDocs([doc])} onClick={()=>edit(expanded?-1:i)}>
-     {expanded?<Check size={17}/>:<Pencil size={15}/>}
-    </button>
-    <button type="button" className="ed-part-delete" aria-label={'移除文档链接'+(i+1)} onClick={()=>{edit(-1);onChange(links.filter((_,n)=>i!==n))}}><X size={17}/></button>
-   </div>
-  })}
- </section>;
-}
-
-export function Editor({job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ}:Props){
+export function Editor({team,savedFiles,fileError,job,all,month,day,write,close,busy,error,offline=false,deleting=false,occ}:Props){
  const year=yearOf(job),min=year+'-01-01',max=year+'-12-31',fallback=iso(month,day,year);
  const canScope=!!(job.id&&occ?.start&&!ordinary(job.freq)&&job.freq!=='annual'&&!occ.part);
  const current=canScope&&occ?{...job,...occ.job,id:job.id,rev:job.rev,date:occ.start,end:occ.end}:job;
  const [j,set]=useState<Job>(current),[scope,setScope]=useState<Scope>(canScope?'one':'all'),[confirm,setConfirm]=useState(deleting);
  const [specific,openSpecific]=useState(false),[msg,tell]=useState(''),[changed,mark]=useState(false);
+ const [edits,setEdits]=useState<FileEdits>(none);
+ const hasEdits=!!(edits.added.length||edits.removed.length);
+ const onlyFiles=!!j.id&&!changed&&hasEdits;
  const [material,setMaterial]=useState(!!current.file||current.unit!=='次');
  const title=useRef<HTMLInputElement>(null);
  const drafts=useRef<Partial<Record<Frequency,Job>>>({});
@@ -160,12 +132,13 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  const extraOptions=['third','fifth','press',...(j.id==='seed1'&&all.some(a=>a.id==='seed0')?['receipt']:[])];
  const selected=(value:Scope)=>{
   if(value===scope)return;
+  if(hasEdits&&!window.confirm('切换范围会放弃未保存的附件改动，继续吗？'))return;
   if(value==='all'||scope==='all'){
    if(changed&&!window.confirm('切换修改范围会放弃当前未保存的修改，继续吗？'))return;
    const next=value==='all'?job:current;
    set(next);setMaterial(!!next.file||next.unit!=='次');drafts.current={};openSpecific(false);mark(false);
   }
-  setScope(value);tell('');
+  setEdits(none());setScope(value);tell('');
  };
  function change(key:Frequency,extra:Partial<Job>={}){
   if(key===f){update(extra);return}
@@ -211,6 +184,8 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
    onChange={e=>{try{update(changePeriodDate(j,i,e.target.value))}catch(err){tell((err as Error).message)}}}/></label>
  }
  function duplicate(){
+  if(hasEdits&&!window.confirm('复制工作时不会带入本机附件。放弃本次附件修改？'))return;
+  setEdits(none());
   const base=single?{...j,freq:'once' as const,rules:['once'],months:undefined,overrides:{},moves:undefined,exceptions:undefined}
    :from?{...j,rules:['float'],overrides:{},moves:undefined,exceptions:undefined}:j;
   update({...base,id:'',rev:0,title:base.title.slice(0,66)+'（副本）',parts:base.parts?.map(p=>({...p,id:crypto.randomUUID()}))});
@@ -219,12 +194,9 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
  }
  function submit(){
   if(busy||confirm)return;
+  if(onlyFiles){write(job,false,'all',edits,true);return}
   if(!j.title.trim())return tell('请填写事项名称');
   if(!ownerList.length)return tell('请选择负责人');
-  const links=(j.links||[]).map(d=>({name:d.name.trim(),url:d.url.trim()}));
-  if(links.some(d=>!docId(d.url)))return tell('请粘贴金山文档分享链接或附件只读链接');
-  if(new Set(links.map(d=>docId(d.url))).size!==links.length)return tell('同一份文档只需要添加一次');
-  if(!validDocs(links))return tell('请核对文档名称和链接');
   if((single||hasDay(f))&&(!j.date||j.date<min||j.date>max))return tell('请选择'+year+'年的日期');
   if((single||hasDay(f))&&j.end&&j.end<j.date)return tell('结束日期不能早于开始日期');
   if(meeting){
@@ -242,12 +214,11 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
    [job.overrides,job.moves,job.exceptions].some(v=>v&&Object.keys(v).length)&&
    !window.confirm('更改重复规则会重新排期，原先单独调整的日期和内容可能丢失。继续保存吗？'))return;
   const result:Job={...j,title:j.title.trim(),body:j.body.trim(),file:j.file.trim(),parts:parts.length?parts:undefined,
-   links:links.length?links:undefined,
    who:ownerList[0],owners:ownerList.length>1?ownerList:undefined,
    date:single||hasDay(f)?j.date:'',end:single||hasDay(f)?j.end||j.date:'',
    startTime:meeting?j.startTime:undefined,endTime:meeting?j.endTime:undefined,
    place:meeting?j.place?.trim():undefined,url:meeting?j.url?.trim():undefined};
-  write(scope==='all'&&job.id&&job.id===result.id?changeSeriesValues(job,result):result,false,scope);
+  write(scope==='all'&&job.id&&job.id===result.id?changeSeriesValues(job,result):result,false,scope,edits);
  }
 
  const toggleOwner=(n:number)=>{
@@ -279,6 +250,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
    {confirm?<fieldset className="ed-fields ed-confirm" disabled={busy}>
     <p>{job.rev===0?'移除本机新增的':'从团队计划中删除'}「{single?current.title:job.title}」？</p>
     {scopeControls}
+    {scope==='all'&&savedFiles.length>0&&<p>本机的 {savedFiles.length} 个附件也会一并删除。</p>}
     {job.id==='seed0'&&scope==='all'&&all.some(v=>v.id==='seed1'&&v.rules.includes('receipt'))&&<div className="ed-info">关联的核对事项将保留原有时间安排。</div>}
    </fieldset>:<fieldset className="ed-fields" disabled={busy}>
     {offline&&<div className="ed-info">暂未连接，修改将保存在本机。</div>}
@@ -287,7 +259,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
      <input ref={title} placeholder={meeting?'填写会议名称':'填写事项名称'} value={j.title} required maxLength={70}
       onChange={e=>update({title:e.target.value})}/>
     </label>
-    <Documents key={scope} links={j.links} onChange={links=>update({links})}/>
+    <TaskFiles team={team} occ={canScope?occ:undefined} scope={scope} saved={j.id?savedFiles:[]} edits={edits} setEdits={setEdits} unavailable={fileError}/>
     <div className="ed-block ed-kinds">
      <span className="ed-label">工作类型</span>
      <Segment choices={kinds} icons={typeIcons} value={kind} label="工作类型" onChange={changeKind}/>
@@ -394,7 +366,7 @@ export function Editor({job,all,month,day,write,close,busy,error,offline=false,d
     </div>:<>
      {!!j.id&&<button type="button" className="ed-remove" disabled={busy} onClick={()=>{tell('');setConfirm(true)}}><Trash2 size={16}/>删除</button>}
      <button type="button" className="ed-cancel" disabled={busy} onClick={close}>取消</button>
-     <button type="submit" className="ed-save" disabled={busy}>{busy?'保存中…':offline?'保存到本机':'保存并同步'}</button>
+     <button type="submit" className="ed-save" disabled={busy}>{busy?'保存中…':onlyFiles?'保存本机附件':offline?'保存到本机':hasEdits?'保存工作和本机附件':'保存并同步'}</button>
     </>}
    </footer>
   </form>

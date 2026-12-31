@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, useMemo, type CSSProperties, type PointerEvent } from 'react';
 import {createPortal} from 'react-dom';
-import { ChevronRight, Video, X, Plus, CircleDashed, GripVertical } from 'lucide-react';
+import { ChevronRight, Paperclip, Video, X, Plus, CircleDashed, GripVertical } from 'lucide-react';
 import { type Occ, type ViewProps, addDays, today, short, ownerName, ownerIds, kindOf, color, iso, days, work, extra, holiday, wd, valid, period, delta, yearOf } from '@/lib/plan';
 import './calendar.css';
 
@@ -68,8 +68,8 @@ function pack(list:Occ[],first:string,last:string) {
   return {item,start,end,row};
  });
 }
-type CalendarProps=ViewProps & {unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void;traySlot?:HTMLElement|null};
-export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset,traySlot}:CalendarProps) {
+type CalendarProps=ViewProps & {hasFiles?:(o:Occ)=>boolean;unit:Unit;setUnit:(u:Unit)=>void;owner:string;filterActive:boolean;reset:()=>void;traySlot?:HTMLElement|null};
+export default function Calendar({hasFiles,jobs,events,date,onDate,onEdit,onMove,onAdd,busy,unit,setUnit,owner,filterActive,reset,traySlot}:CalendarProps) {
  const [tray,setTray]=useState(false);
  const [compact,setCompact]=useState(()=>typeof window!=='undefined'&&window.matchMedia(compactScreen).matches);
  const [zoom,setZoom]=useState(''),[pick,setPick]=useState(''), [preview,setPreview]=useState<Preview|null>(null);
@@ -235,7 +235,7 @@ export default function Calendar({jobs,events,date,onDate,onEdit,onMove,onAdd,bu
      data-owner-count={ownerCount(o)} style={{...paint(o),gridColumn:(i+1)+' / '+(j+2),gridRow:row+2}}
      data-source={preview?.item===o||undefined} onClick={()=>open(o)} onPointerDown={e=>begin(e,o)}>
      {!left&&<span className="cl-handle" data-handle="start"/>}
-     <span className="cl-subject">{meetings(o)&&<Video size={14}/>}{time(o)&&<strong>{isWeek||wide?time(o):o.job.startTime}</strong>}<b>{title(o)}</b></span>
+     <span className="cl-subject">{hasFiles?.(o)&&<Paperclip className="localClip" size={13} aria-label="有本机附件"/>}{meetings(o)&&<Video size={14}/>}{time(o)&&<strong>{isWeek||wide?time(o):o.job.startTime}</strong>}<b>{title(o)}</b></span>
      <span className="cl-owners">{names(o)}</span>
      {isWeek&&!wide&&o.job.place&&<span className="cl-place">{o.job.place}</span>}
      {!right&&<span className="cl-handle" data-handle="end"/>}
