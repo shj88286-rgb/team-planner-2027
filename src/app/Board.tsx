@@ -1,6 +1,6 @@
 import {useState,useEffect,useRef,useCallback,type DragEvent} from 'react';
 import {CalendarDays,Rows3,GripVertical,Search,Plus,ChevronDown,ChevronUp,Link2,Check,X,ChevronLeft,Menu,CalendarClock as Clock,Repeat2,BriefcaseBusiness,ArrowUpRight,RotateCcw,Ellipsis,Upload,Download,Copy,CalendarClock,Video,ChevronRight,ArrowDownUp} from 'lucide-react';
-import {PanelLeftClose,PanelLeftOpen,ArrowRight,Undo2,Paperclip} from 'lucide-react';
+import {PanelLeftClose,PanelLeftOpen,ArrowRight,Undo2,Paperclip,ShieldAlert} from 'lucide-react';
 import {Editor,Select,Panel,scopes,DocAnchor} from './Editor';
 import {docId,type DocLink} from '@/lib/plan';
 import Calendar from './Calendar';
@@ -81,7 +81,7 @@ export default function Board(){
   ['年','月','周'].includes(initialScale)||initialScale==='季'&&tab===0?initialScale:'月');
  const [wide,widen]=useState(()=>{try{return localStorage.getItem('planner-wide')==='1'}catch{return false}});
  const setWide=()=>{widen(!wide);try{localStorage.setItem('planner-wide',wide?'0':'1')}catch{}};
- const [picker,pick]=useState(false),[nav,setNav]=useState(false),[finding,find]=useState(false),[fold,collapse]=useState<string[]>([]),[expanded,expand]=useState<string[]>([]);
+ const [picker,pick]=useState(false),[nav,setNav]=useState(false),[fold,collapse]=useState<string[]>([]),[expanded,expand]=useState<string[]>([]);
  const [traySlot,setTraySlot]=useState<HTMLDivElement|null>(null);
  const pickRef=useRef<HTMLDivElement>(null),searchRef=useRef<HTMLInputElement>(null);
  const [y,m,d]=date.split('-').map(Number);
@@ -170,12 +170,12 @@ export default function Board(){
  }catch{}},[key]);
  useEffect(()=>{
   const off=(e:PointerEvent)=>{if(!popover.current?.contains(e.target as Node))open(false);if(!pickRef.current?.contains(e.target as Node))pick(false)};
-  const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){open(false);pick(false);setNav(false);find(false)}};
+  const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'){open(false);pick(false);setNav(false)}};
   document.addEventListener('pointerdown',off);document.addEventListener('keydown',esc);
   return()=>{document.removeEventListener('pointerdown',off);document.removeEventListener('keydown',esc)}
  },[]);
  const setLayout=(o:Order)=>{setOrder(o);try{localStorage.setItem(key,JSON.stringify(o))}catch{notify('本次排序仅在当前页面有效')}};
- const clear=()=>{person('all');frequency('all');query('');find(false)};
+ const clear=()=>{person('all');frequency('all');query('')};
 
  const close=()=>{if(!locked.current){show(null);setDeleting(false);setMoving(null);setOcc(undefined);importing(null);err('');void run()}};
 
@@ -426,6 +426,13 @@ export default function Board(){
  </aside>
  <main className="workspace">
   <div className="mobileTop"><button aria-label="筛选和成员" onClick={()=>setNav(true)}><Menu size={21}/></button>{navLinks}<button className="add" onClick={()=>create()} disabled={busy} aria-label="添加工作"><Plus size={18}/></button></div>
+  <div className="workHead">
+   <div className="query" role="search"><Search size={18} aria-hidden="true"/>
+    <input placeholder="搜索事项、内容、负责人或附件" aria-label="搜索事项" autoComplete="off" ref={searchRef} value={q} onChange={e=>{query(e.target.value);collapse([])}} onKeyDown={e=>{if(e.key==='Escape'&&!e.nativeEvent.isComposing)query('')}}/>
+    {q&&<button type="button" aria-label="清空搜索" onClick={()=>{query('');searchRef.current?.focus()}}><X size={16}/></button>}
+   </div>
+   <div className="securityNote" role="note"><ShieldAlert size={17} aria-hidden="true"/><span>请严格遵守保密规定，严禁上传、发布或存储涉密信息。</span></div>
+  </div>
   <header className="barTop">
    <button className="railToggle" type="button" onClick={setWide} title={wide?'展开侧栏':'收起侧栏'} aria-label={wide?'展开侧栏':'收起侧栏'} aria-expanded={!wide}>{wide?<PanelLeftOpen size={20}/>:<PanelLeftClose size={20}/>}</button>
    <div className="periodBox" ref={pickRef}>
@@ -442,7 +449,6 @@ export default function Board(){
    <div className="flexfill"/>
    {wide&&fileButton}
    {controls}
-   <button className="find" title="搜索" aria-label="搜索工作" aria-pressed={finding||!!q} onClick={()=>{find(!finding);if(!finding)requestAnimationFrame(()=>searchRef.current?.focus())}}><Search size={18}/></button>
  <div className="popAnchor" ref={popover}>
   <button className="config" title="更多操作" aria-label="更多操作" aria-expanded={pop} onClick={()=>open(!pop)}><Ellipsis size={20}/></button>
   {pop&&<div className="popover">
@@ -460,8 +466,7 @@ export default function Board(){
    <button aria-pressed={p==='all'} onClick={()=>selectPerson('all')}>全部</button>
    {visibleOwners.map(i=><button key={i} aria-pressed={p===String(i)} onClick={()=>selectPerson(String(i))}><i style={tint(i)}/>{ownerName(i)}</button>)}
   </div>
-  {(finding||changed||y>2027)&&<div className={'filterLine'+(p!=='all'&&!finding&&!q&&f==='all'&&y<=2027?' personOnly':'')}>
-   {(finding||q)&&<div className="query"><Search size={16}/><input placeholder="搜索事项、内容或姓名" aria-label="搜索事项" ref={searchRef} value={q} onChange={e=>query(e.target.value)} /><button onClick={()=>{query('');find(false)}} aria-label="关闭搜索"><X size={16}/></button></div>}
+  {(changed||y>2027)&&<div className={'filterLine'+(p!=='all'&&!q&&f==='all'&&y<=2027?' personOnly':'')}>
    {p!=='all'&&<button onClick={()=>person('all')}><i style={tint(+p)}/>{ownerName(+p)}<X size={13}/></button>}
    {f!=='all'&&<button onClick={()=>frequency('all')}>{kinds[f as keyof typeof kinds]}<X size={13}/></button>}
    {changed&&<span>{list.length} 项</span>}
